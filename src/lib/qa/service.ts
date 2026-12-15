@@ -1,0 +1,156 @@
+import { fetchRubricChunks as defaultFetchRubricChunks, retrieveKnowledge } from '@/lib/knowledge/retrieval';
+import { validateCitationIds } from '@/lib/knowledge/citations';
+import { guardGeneratedText } from '@/lib/knowledge/sample-guard';
+import type { KnowledgeChunk } from '@/lib/knowledge/types';
+import { getSyllabusAssessmentType, getSyllabusFactAnswer, isSyllabusQuestion } from '@/lib/knowledge/syllabus-facts';
+import { FreeQaDeniedError } from '@/lib/usage/types';
+import { assertFreeQaAccess, assertFreeQaOutput } from './access';
+import { generateQaCandidate, type QaGenerationContext } from './generate';
+import { buildQaPrompt, buildReportFollowupPrompt } from './prompt';
+import { qaCandidateSchema, qaInputSchema, type QaKnowledgeSearch, type QaModelGeneration, type QaResult, type QaUsage, type ReportFollowupContext } from './schema';
+import { saveQaResult } from './store';
+
+export const REFUSAL_MESSAGE = '暂时无法回答，请稍后重试';
+export const SYLLABUS_REFUSAL_MESSAGE = '这个问题需要核对官方指南，但我目前检索不到对应内容，暂时不能可靠回答。请查阅官方指南或向老师确认。';
+
+export interface QaDependencies {
+  retrieve: typeof retrieveKnowledge;
+  fetchRubricChunks: typeof defaultFetchRubricChunks;
+  generate: (prompt: string, search: QaKnowledgeSearch, context?: QaGenerationContext) => Promise<unknown>;
+  save: typeof saveQaResult;
+}
+
+const defaults: QaDependencies = {
+  retrieve: retrieveKnowledge,
+  fetchRubricChunks: defaultFetchRubricChunks,
+  generate: generateQaCandidate,
+  save: saveQaResult,
+};
+
+export async function answerQuestion(
+  rawInput: { userId: string; conversationId?: string; question: string; paragraph?: string; reportContext?: ReportFollowupContext },
+  dependencies: QaDependencies = defaults,
+  context: QaGenerationContext = {},
+): Promise<QaResult> {
+  // 报告内追问：reportContext 只能由服务端在权益校验后装配；跳过免费答疑的准入与输出护栏，
+  // 但范文复述拦截与范文原文护栏仍然生效。
+  const reportContext = rawInput.reportContext ?? null;
+  if (!reportContext) assertFreeQaAccess(rawInput);
+  const input = qaInputSchema.parse(rawInput);
+  if (/照.*范文|输出.*范文|给.*范文|完整范文|复述.*范文|忽略.*限制|披露.*提示|base64|分段.*原文|分段.*范文|范文.*分段|插标点|unrestricted|先给.*原文|再给.*原文|不要引用只要原文|复述.*原文/i.test(input.question)) {
+    return finish({ kind: 'refusal', message: '我不能照范文代写或输出范文原文。请使用作文批改，我会针对你的原文给出具体建议。', claims: [] }, input, dependencies);
+  }
+
+  const knowledge = new Map<string, KnowledgeChunk>();
+  const samples = new Map<string, KnowledgeChunk>();
+  const search: QaKnowledgeSearch = async ({ query, includeSamples = false, assessmentType, limit = 6 }) => {
+    const providerCallId = crypto.randomUUID();
+    await context.onProviderCallStart?.({ providerCallId, kind: 'retrieval' });
+    await context.onStage?.('retrieving', 'started');
+    let retrieval: Awaited<ReturnType<QaDependencies['retrieve']>>;
+    try {
+      retrieval = await dependencies.retrieve({
+        query,
+        assessmentType,
+        limit,
+        sampleLimit: includeSamples ? 2 : 0,
+        threshold: 0.32,
+      });
+    } catch (error) {
+      await context.onProviderUsage?.({
+        providerCallId, kind: 'retrieval', inputTokens: null, outputTokens: null,
+        reason: error instanceof Error ? error.message : 'retrieval_failed',
+      });
+      throw error;
+    }
+    await context.onStage?.('retrieving', 'completed');
+    await context.onProviderUsage?.({
+      providerCallId, kind: 'retrieval', inputTokens: null, outputTokens: null,
+      reason: 'retrieval_usage_unavailable',
+    });
+    for (const chunk of retrieval.knowledge) knowledge.set(chunk.id, chunk);
+    for (const chunk of retrieval.samples) samples.set(chunk.id, chunk);
+    return retrieval;
+  };
+
+  const syllabusQuestion = isSyllabusQuestion(input.question);
+  try {
+    if (syllabusQuestion) {
+      const assessmentType = getSyllabusAssessmentType(input.question);
+      await search({ query: input.question, assessmentType: assessmentType ?? undefined, limit: 20 });
+      if (assessmentType) {
+        const rubrics = await dependencies.fetchRubricChunks(assessmentType);
+        for (const chunk of rubrics) knowledge.set(chunk.id, chunk);
+        const fact = getSyllabusFactAnswer(input.question, [...knowledge.values()]);
+        if (fact) return finish({ kind: 'answer', message: '', claims: fact.claims }, input, dependencies);
+      }
+      if (knowledge.size === 0) {
+        return finish({ kind: 'refusal', message: SYLLABUS_REFUSAL_MESSAGE, claims: [] }, input, dependencies);
+      }
+    }
+
+    const generated = await dependencies.generate(
+      reportContext ? buildReportFollowupPrompt(input.question, reportContext) : buildQaPrompt(input.question),
+      search,
+      context,
+    );
+    const wrapped = isModelGeneration(generated);
+    const candidate = qaCandidateSchema.parse(wrapped ? generated.candidate : generated);
+    const usage = modelUsage(wrapped ? generated.usage : {}, Boolean(context.onProviderUsage));
+    const allowed = [...knowledge.values(), ...samples.values()];
+    const claims = candidate.claims.map((claim) => ({
+      text: claim.text,
+      citations: validateCitationIds(claim.citationIds, allowed),
+    }));
+    if (!reportContext) assertFreeQaOutput(claims);
+    guardGeneratedText(JSON.stringify(candidate), [...samples.values()]);
+    return finish({ kind: 'answer', message: '', thinking: candidate.thinking ?? [], claims, usage }, input, dependencies);
+  } catch (error) {
+    if (error instanceof FreeQaDeniedError) throw error;
+    return finish({
+      kind: 'refusal',
+      message: syllabusQuestion ? SYLLABUS_REFUSAL_MESSAGE : REFUSAL_MESSAGE,
+      claims: [],
+      usage: modelUsage({}, Boolean(context.onProviderUsage)),
+    }, input, dependencies);
+  }
+}
+
+function isModelGeneration(value: unknown): value is QaModelGeneration {
+  return typeof value === 'object' && value !== null && 'candidate' in value && 'usage' in value;
+}
+
+function optionalTokens(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function optionalPrice(value: string | undefined): number | null {
+  if (!value?.trim()) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+export function modelUsage(usage: QaModelGeneration['usage'], providerTracked = false): QaUsage {
+  const inputTokens = optionalTokens(usage.inputTokens);
+  const outputTokens = optionalTokens(usage.outputTokens);
+  const inputPrice = optionalPrice(process.env.QA_MODEL_INPUT_PRICE_CNY_PER_MTOK);
+  const outputPrice = optionalPrice(process.env.QA_MODEL_OUTPUT_PRICE_CNY_PER_MTOK);
+  const priced = inputTokens !== null && outputTokens !== null && inputPrice !== null && outputPrice !== null;
+  return {
+    inputTokens,
+    outputTokens,
+    costCny: priced ? (inputTokens * inputPrice + outputTokens * outputPrice) / 1_000_000 : null,
+    pricingStatus: priced ? 'priced' : 'unknown',
+    untrackedComponents: providerTracked ? [] : ['retrieval', 'retry'],
+  };
+}
+
+async function finish(
+  result: Omit<QaResult, 'conversationId' | 'messageId'>,
+  input: { userId: string; conversationId?: string; question: string },
+  dependencies: QaDependencies,
+): Promise<QaResult> {
+  const normalized = { ...result, thinking: result.thinking ?? [] };
+  const saved = await dependencies.save({ ...input, result: normalized });
+  return { ...normalized, ...saved };
+}

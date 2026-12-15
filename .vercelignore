@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.env
+.env.*
+.vercel/
+.superpowers/
+knowledge/private/
+test-results/
+playwright-report/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store

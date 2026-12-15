@@ -1,0 +1,26 @@
+{
+  "method": "macOS Vision, zh-Hans + en-US, accurate, 2x render；人工逐页对照原图",
+  "rubric": {
+    "status": "verified",
+    "note": "Paper 1/Paper 2 全部 Criterion 与分数段已逐条对照 2021DP.pdf 第 47–76 页；结构化评分不直接依赖 OCR。"
+  },
+  "chapterSampling": [
+    {"source": "paper1-guide-2025", "chapter": "前言与使用指南", "page": 6, "characters": 574, "errors": 2, "errorRate": 0.0035, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "试卷一评估标准概要", "page": 8, "characters": 367, "errors": 1, "errorRate": 0.0027, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "基础热身", "page": 10, "characters": 320, "errors": 2, "errorRate": 0.0063, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "非文学文本的分析技巧", "page": 26, "characters": 256, "errors": 0, "errorRate": 0, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "试卷一的写作架构", "page": 65, "characters": 292, "errors": 1, "errorRate": 0.0034, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "不同等级作业评判·范文", "page": 88, "characters": 548, "errors": 1, "errorRate": 0.0018, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "作业评判练习", "page": 114, "characters": 348, "errors": 0, "errorRate": 0, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "练习参考答案", "page": 126, "characters": 281, "errors": 2, "errorRate": 0.0071, "result": "pass"},
+    {"source": "paper1-guide-2025", "chapter": "历年试卷一题目及文本类型", "page": 137, "characters": 397, "errors": 1, "errorRate": 0.0025, "result": "pass", "note": "表格列阅读顺序不适合作为评分或事实问答依据，仅作目录检索。"},
+    {"source": "official-langlit-2021", "chapter": "导言", "page": 7, "characters": 436, "errors": 1, "errorRate": 0.0023, "result": "pass"},
+    {"source": "official-langlit-2021", "chapter": "宗旨", "page": 23, "characters": 294, "errors": 2, "errorRate": 0.0068, "result": "pass"},
+    {"source": "official-langlit-2021", "chapter": "大学预科项目中的评估", "page": 44, "characters": 976, "errors": 3, "errorRate": 0.0031, "result": "pass"},
+    {"source": "official-langlit-2021", "chapter": "评估概要", "page": 47, "characters": 394, "errors": 0, "errorRate": 0, "result": "pass"},
+    {"source": "official-langlit-2021", "chapter": "校内评估", "page": 82, "characters": 784, "errors": 0, "errorRate": 0, "result": "pass"},
+    {"source": "official-langlit-2021", "chapter": "教学方法和学习方法", "page": 94, "characters": 839, "errors": 4, "errorRate": 0.0048, "result": "pass"},
+    {"source": "official-langlit-2021", "chapter": "参考资料目录", "page": 105, "characters": 1782, "errors": 14, "errorRate": 0.0079, "result": "pass", "note": "英文书目有零星拼写识别错误，不参与评分。"}
+  ],
+  "status": "passed_visual_sampling"
+}

@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.tools/
+.env
+.env.local
+.env.*.local
+playwright-report/
+test-results/
+coverage/
+.superpowers/
+knowledge/private/
+*.log
+*.tsbuildinfo
+.DS_Store
+.vercel
+review-output/
+.env*

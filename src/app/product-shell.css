@@ -1,0 +1,61 @@
+/* 登录后的双核心工作区：主功能居中，记录固定在右侧。 */
+.marketing-site-header:has(.product-nav), .marketing-site-header:has(.product-nav) .header-inner { block-size: var(--header-height); }
+.marketing-site-header:has(.product-nav) .header-inner { max-inline-size: none; padding-inline: 28px; }
+.product-nav { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 24px; min-inline-size: 0; margin-inline-start: 32px; }
+.product-nav__modes, .product-nav__actions { display: flex; align-items: center; gap: 6px; }
+.product-nav__modes { padding: 4px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.product-nav__modes a { display: inline-flex; align-items: center; justify-content: center; min-block-size: 38px; padding: 7px 16px; border-radius: 7px; color: var(--color-text-secondary); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.product-nav__modes a:hover { color: var(--color-text); background: var(--color-hover); }
+.product-nav__modes a[aria-current="page"] { background: var(--color-brand-soft); color: var(--color-brand); }
+.product-history-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-block-size: 42px; padding: 8px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-text-secondary); font-size: 14px; font-weight: 600; }
+.product-history-trigger:hover, .product-history-trigger[aria-expanded="true"] { border-color: var(--color-border); background: var(--color-surface); color: var(--color-brand); }
+.chat-body > .conversation-sidebar { order: 2; border-inline-end: 0; border-inline-start: 1px solid var(--color-border); }
+.chat-body > .chat-main { order: 1; }
+.conversation-drawer, .report-history-drawer { inset-inline: auto 0; border-inline-start: 1px solid var(--border); border-inline-end: 0; }
+.report-new-shell + .site-footer, .report-detail-shell + .site-footer { display: none; }
+.report-new-shell { display: flex; align-items: flex-start; inline-size: 100%; min-block-size: calc(100dvh - var(--header-height)); }
+.report-new-main { flex: 1; min-inline-size: 0; padding: 44px clamp(24px, 5vw, 72px) 72px; }
+.report-new-header, .report-new-main > .composer { max-inline-size: 880px; margin-inline: auto; }
+.report-new-header { margin-block-end: 28px; }
+.report-new-header h1 { margin-block: 10px 12px; font-size: clamp(30px, 4vw, 42px); letter-spacing: -.035em; }
+.report-new-header > p:last-child { color: var(--color-text-secondary); line-height: 1.75; }
+.report-new-main > .composer { margin-block-end: 0; }
+.report-history-sidebar { position: sticky; inset-block-start: 0; display: flex; flex: 0 0 280px; flex-direction: column; align-self: stretch; inline-size: 280px; block-size: calc(100dvh - var(--header-height)); padding: 14px 12px; overflow-y: auto; border-inline-start: 1px solid var(--color-border); background: var(--color-surface); }
+.report-history-sidebar.is-collapsed { flex-basis: 48px; align-items: center; inline-size: 48px; padding: 10px 6px; }
+.report-history-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.report-history-item { position: relative; display: grid; gap: 7px; padding: 13px; border: 1px solid transparent; border-radius: 9px; color: var(--color-text); }
+.report-history-item:hover { border-color: var(--color-border); background: var(--color-hover); }
+.report-history-item[aria-current="page"] { border-color: var(--color-border); background: var(--color-brand-soft); }
+.report-history-item__title { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
+.report-history-item__meta { color: var(--color-text-secondary); font-size: 12px; }
+.report-history-item__status { justify-self: start; padding: 3px 7px; border-radius: 5px; background: var(--color-hover); color: var(--color-text-secondary); font-size: 11px; }
+.report-history-item__status.is-complete { background: #ecfdf5; color: #047857; }
+.report-history-item__status.is-failed { background: var(--rose-50); color: var(--color-danger); }
+.report-history-new { justify-content: center; margin-block-end: 16px; }
+.report-detail-shell { display: flex; align-items: flex-start; }
+.report-detail-shell > main { flex: 1; min-inline-size: 0; }
+.report-detail-shell .report-shell--workspace { max-inline-size: none; }
+
+@media (max-width: 1199px) {
+  .report-history-sidebar { display: none; }
+  .report-detail-shell { display: block; }
+}
+@media (max-width: 720px) {
+  .marketing-site-header:has(.product-nav) .header-inner { padding-inline: 12px; gap: 8px; }
+  .marketing-site-header:has(.product-nav) .marketing-brand-divider,
+  .marketing-site-header:has(.product-nav) .marketing-brand-course,
+  .marketing-site-header:has(.product-nav) .marketing-brand-name { display: none; }
+  .marketing-site-header:has(.product-nav) .lexora-logo { inline-size: 82px; }
+  .product-nav { gap: 6px; margin-inline-start: 0; }
+  .product-nav__modes { gap: 0; padding: 2px; }
+  .product-nav__modes a { min-block-size: 36px; padding-inline: 10px; font-size: 13px; }
+  .product-nav__actions { gap: 0; }
+  .product-history-trigger { min-inline-size: 42px; padding-inline: 8px; }
+  .product-history-trigger span { display: none; }
+  .report-new-main { padding: 32px 16px 56px; }
+  .report-new-main > .composer { padding: 20px 16px; }
+}
+@media print {
+  .report-history-sidebar, .product-nav { display: none !important; }
+  .report-detail-shell { display: block; }
+}

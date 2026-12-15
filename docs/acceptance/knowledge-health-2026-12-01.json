@@ -1,0 +1,29 @@
+{
+  "command": "npm run knowledge:health",
+  "executedAt": "2026-12-01",
+  "status": "degraded",
+  "totalChunks": 4,
+  "totalEmbedded": 3,
+  "embeddingCoverage": 0.75,
+  "sources": [
+    {
+      "sourceId": "integration-source",
+      "title": "集成测试资料",
+      "chunks": 1,
+      "withEmbeddings": 0,
+      "kinds": { "official_rubric": 0, "official_guide": 0, "textbook": 1, "sample": 0 },
+      "embeddingCoverage": 0
+    },
+    {
+      "sourceId": "retrieval-source",
+      "title": "检索测试",
+      "chunks": 3,
+      "withEmbeddings": 3,
+      "kinds": { "official_rubric": 0, "official_guide": 0, "textbook": 2, "sample": 1 },
+      "embeddingCoverage": 1
+    }
+  ],
+  "fixedQuery": "Paper 2 Criterion C 满分与评分要求",
+  "top6": [],
+  "exit": "非零；知识库未就绪，需完成正式资料导入后复跑"
+}

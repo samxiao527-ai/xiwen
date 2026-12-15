@@ -1,0 +1,40 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+const items = [
+  { label: '批改示例', href: '/#instant-report' },
+  { label: '产品功能', href: '/#capabilities' },
+];
+
+export function MarketingNav({ session }: { session: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const isLoginPage = usePathname() === '/login';
+
+  return (
+    <nav className={`marketing-nav${isLoginPage ? ' is-login-page' : ''}`} aria-label="主导航">
+      <button
+        className="marketing-menu-button"
+        type="button"
+        aria-expanded={open}
+        aria-controls="marketing-navigation"
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? '关闭' : '菜单'}
+      </button>
+      <div id="marketing-navigation" className={`marketing-nav-links${open ? ' is-open' : ''}`}>
+        {items.map((item) => (
+          <Link key={item.href} href={item.href} onClick={() => setOpen(false)}>
+            {item.label}
+          </Link>
+        ))}
+        {isLoginPage ? null : <div className="marketing-nav-session" onClick={() => setOpen(false)}>{session}</div>}
+        <Link className="marketing-nav-cta" href={isLoginPage ? '/' : '/chat'} onClick={() => setOpen(false)}>
+          {isLoginPage ? '返回首页' : '进入析文'}
+        </Link>
+      </div>
+    </nav>
+  );
+}

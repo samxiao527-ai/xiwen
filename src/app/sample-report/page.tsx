@@ -1,0 +1,29 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ReportView } from '@/components/report-view';
+import { sampleGradingInput, sampleReport, SAMPLE_REPORT_TITLE } from '@/lib/sample-report';
+import '@/app/report-workspace.css';
+import '../reports/[id]/print.css';
+
+export const metadata: Metadata = { title: '样例报告' };
+
+// 公开样例：不校验登录，用一份虚构作文的批改报告展示产品效果。
+export default function SampleReportPage() {
+  return (
+    <main className="shell report-shell report-shell--workspace" id="content" tabIndex={-1}>
+      <p className="sample-banner">
+        这是一份样例报告（作文为虚构）。<Link href="/chat">登录后批改你的作文</Link>，即可得到同样带出处、可导出的反馈。
+      </p>
+      <ReportView
+        variant="workspace"
+        gradingInput={sampleGradingInput}
+        report={sampleReport}
+        reportId="sample"
+        title={SAMPLE_REPORT_TITLE}
+        history={[]}
+        revisionId="sample"
+        sample
+      />
+    </main>
+  );
+}

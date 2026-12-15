@@ -1,0 +1,20 @@
+{
+  "realStudentEssaysConfirmed": false,
+  "essays": [
+    {
+      "sourceLabel": "替换为内部文件名或编号，不要包含学生姓名",
+      "gradingInput": {
+        "course": "language_literature",
+        "level": "SL",
+        "assessmentType": "paper1",
+        "responses": [
+          {
+            "sourceText": "【替换为本篇作文对应的被分析原文，至少 10 字】",
+            "guidingQuestion": "【替换为引导题】",
+            "content": "【替换为已移除姓名、学校、考号等身份信息的真实学生作文正文，至少 20 字】"
+          }
+        ]
+      }
+    }
+  ]
+}

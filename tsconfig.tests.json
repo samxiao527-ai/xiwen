@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "plugins": []
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "scripts/env.ts",
+    "tests/integration/usage-limits.test.ts",
+    "tests/integration/entitlements.test.ts",
+    "tests/integration/paid-reports.test.ts"
+  ],
+  "exclude": ["node_modules", ".tools"]
+}

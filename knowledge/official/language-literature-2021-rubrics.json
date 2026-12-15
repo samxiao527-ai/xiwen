@@ -1,0 +1,157 @@
+{
+  "source": {
+    "title": "语言A：语言与文学指南",
+    "guideVersion": "language-literature-2021",
+    "firstAssessment": 2021,
+    "copyright": "© International Baccalaureate Organization 2019",
+    "file": "2021DP.pdf",
+    "locked": true,
+    "rightsBasis": "用户提供，限本项目内部试点"
+  },
+  "rubrics": [
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper1",
+      "level": "both",
+      "criterion": "A",
+      "title": "理解与诠释",
+      "maxScore": 5,
+      "questions": ["考生在何种程度上展现出对文本的理解并从其含义中得出合理的结论？", "思想观点在何种程度上得到了对文本引用的支持？"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 53, "pageEnd": 53},
+        {"minScore": 1, "maxScore": 1, "text": "应答显示出对文本的字面意思不甚理解。很少对文本进行引用，或引用大都不适当。", "pageStart": 53, "pageEnd": 54},
+        {"minScore": 2, "maxScore": 2, "text": "应答显示出对文本的字面意思有一些理解。对文本的引用有时适当。", "pageStart": 54, "pageEnd": 54},
+        {"minScore": 3, "maxScore": 3, "text": "应答显示出对文本字面意思的理解。对文本的一些含义有令人满意的诠释。对文本的引用通常是相关的，并且大都支持考生的思想观点。", "pageStart": 54, "pageEnd": 54},
+        {"minScore": 4, "maxScore": 4, "text": "应答显示出对文本字面意思的透彻理解。对文本的许多含义有令人信服的诠释。对文本的引用是相关的，并且支持考生的思想观点。", "pageStart": 54, "pageEnd": 54},
+        {"minScore": 5, "maxScore": 5, "text": "应答显示出对文本字面意思的透彻和深刻的理解。对文本的大部分含义和微妙之处有令人信服和有见地的诠释。对文本的引用是精选的，并有效地支持考生的思想观点。", "pageStart": 54, "pageEnd": 54}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper1",
+      "level": "both",
+      "criterion": "B",
+      "title": "分析与评价",
+      "maxScore": 5,
+      "questions": ["考生在何种程度上分析和评价了文本特征和/或作者的选择如何建构了意义?"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 55, "pageEnd": 55},
+        {"minScore": 1, "maxScore": 1, "text": "应答是描述性质的，并/或显示出对文本特征和/或作者的选择所做的相关分析很少。", "pageStart": 55, "pageEnd": 55},
+        {"minScore": 2, "maxScore": 2, "text": "应答显示出对文本特征和/或作者的选择所做的一些适当分析，但主要是在进行描述。", "pageStart": 55, "pageEnd": 55},
+        {"minScore": 3, "maxScore": 3, "text": "应答显示出对文本特征和/或作者的选择所做的分析通常适当。", "pageStart": 55, "pageEnd": 55},
+        {"minScore": 4, "maxScore": 4, "text": "应答显示出对文本特征和/或作者的选择所做的分析是适当的，而且有时做了有见地的分析。对这些特征和/或选择如何建构意义有较好的评价。", "pageStart": 55, "pageEnd": 55},
+        {"minScore": 5, "maxScore": 5, "text": "应答显示出对文本特征和/或作者的选择做了有见地和有说服力的分析。对这些特征和/或选择如何建构意义有很好的评价。", "pageStart": 55, "pageEnd": 55}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper1",
+      "level": "both",
+      "criterion": "C",
+      "title": "重点和组织",
+      "maxScore": 5,
+      "questions": ["对思想观点的表达组织得如何，是否连贯和有重点？"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 55, "pageEnd": 55},
+        {"minScore": 1, "maxScore": 1, "text": "对思想观点的表达基本没有组织编排。分析看不到明显的重点。", "pageStart": 56, "pageEnd": 56},
+        {"minScore": 2, "maxScore": 2, "text": "对思想观点的表达有一些组织编排。分析基本上没有重点。", "pageStart": 56, "pageEnd": 56},
+        {"minScore": 3, "maxScore": 3, "text": "思想观点的表达得到了尚好的组织，大体上连贯清晰。分析有一些重点。", "pageStart": 56, "pageEnd": 56},
+        {"minScore": 4, "maxScore": 4, "text": "思想观点的表达得到了良好的组织，通常连贯流畅。分析重点突出。", "pageStart": 56, "pageEnd": 56},
+        {"minScore": 5, "maxScore": 5, "text": "思想观点的表达得到了有效的组织，连贯流畅。分析有良好的重点。", "pageStart": 56, "pageEnd": 56}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper1",
+      "level": "both",
+      "criterion": "D",
+      "title": "语言",
+      "maxScore": 5,
+      "questions": ["语言的清晰、富于变化和准确程度如何？", "在何种程度上选择了适当的语体和风格？语体指适用于文本分析的词汇、语气、句子结构和术语等语言要素。"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 56, "pageEnd": 56},
+        {"minScore": 1, "maxScore": 1, "text": "语言基本上不清晰、不适当；有许多语法、词汇和句子结构方面的错误；基本上没有语体和风格意识。", "pageStart": 56, "pageEnd": 56},
+        {"minScore": 2, "maxScore": 2, "text": "语言有时清晰并措辞谨慎；尽管错误和不一致的情况明显，但语法、词汇和句子结构仍较为准确；所采用的语体和风格在一定程度上适合作业。", "pageStart": 57, "pageEnd": 57},
+        {"minScore": 3, "maxScore": 3, "text": "语言清晰并措辞谨慎；尽管有些瑕疵，但语法、词汇和句子结构的准确度尚可；所采用的语体和风格大都适合作业。", "pageStart": 57, "pageEnd": 57},
+        {"minScore": 4, "maxScore": 4, "text": "语言清晰并措辞谨慎；语法、词汇和句子结构相当准确；所采用的语体和风格始终适合作业。", "pageStart": 57, "pageEnd": 57},
+        {"minScore": 5, "maxScore": 5, "text": "语言非常清晰、有效、经过了细心选择且精准；语法、词汇和句子结构高度准确；所采用的语体和风格有效且适合作业。", "pageStart": 57, "pageEnd": 57}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper2",
+      "level": "both",
+      "criterion": "A",
+      "title": "了解、理解和诠释",
+      "maxScore": 10,
+      "questions": ["考生在何种程度上显示出对作品的了解和理解？", "考生在何种程度上利用对作品的了解和理解，联系论题得出了关于它们的相似和不同之处的结论？"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 58, "pageEnd": 58},
+        {"minScore": 1, "maxScore": 2, "text": "对论题的应答表明对作品不甚了解和理解。针对论题对所使用的作品的比较和对照没有什么意义。", "pageStart": 58, "pageEnd": 58},
+        {"minScore": 3, "maxScore": 4, "text": "对论题的应答表明对作品有一些了解和理解。针对论题对所使用作品进行了肤浅的比较和对照。", "pageStart": 58, "pageEnd": 58},
+        {"minScore": 5, "maxScore": 6, "text": "对论题的应答表明对作品有令人满意的了解和理解，并对它们的涵义做了诠释。针对论题，论文对所使用的作品之间的相似和不同之处做了令人满意的诠释。", "pageStart": 58, "pageEnd": 58},
+        {"minScore": 7, "maxScore": 8, "text": "对论题的应答表明对作品有良好的了解和理解，并对它们的意义做了扎实的诠释。针对论题，论文对所使用的作品之间的相似和不同之处做了令人信服的诠释。", "pageStart": 58, "pageEnd": 59},
+        {"minScore": 9, "maxScore": 10, "text": "对论题的应答表明对作品有深刻的了解和理解，并对它们的涵义做了有说服力的诠释。针对论题，论文对所使用的作品之间的相似和不同之处做了有见地的诠释。", "pageStart": 59, "pageEnd": 59}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper2",
+      "level": "both",
+      "criterion": "B",
+      "title": "分析与评价",
+      "maxScore": 10,
+      "questions": ["考生在多大程度上分析和评价了作者在语言、技巧和风格方面的选择，和/或更广泛的选择如何建构了意义？", "考生在何种程度上有效地运用了分析和评价技巧来比较和对照两件作品？"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 59, "pageEnd": 59},
+        {"minScore": 1, "maxScore": 2, "text": "论文是描述性质的，并/或展示出对文本特征和/或作者更广泛的选择所做的相关分析很少。", "pageStart": 59, "pageEnd": 59},
+        {"minScore": 3, "maxScore": 4, "text": "论文展示出一些对文本特征和/或作者更广泛的选择的适当分析，但主要是在进行描述。对所选作品中作者的选择做了肤浅的比较和对照。", "pageStart": 59, "pageEnd": 59},
+        {"minScore": 5, "maxScore": 6, "text": "论文显示出对文本特征和/或作者更广泛的选择通常做了适当的分析。对所选作品中作者的选择做了尚充分的比较和对照。", "pageStart": 59, "pageEnd": 60},
+        {"minScore": 7, "maxScore": 8, "text": "论文显示出对文本特征和/或作者更广泛的选择做了适当的而且有时是有见地的分析。对这些特征和/或选择如何建构意义有较好的评价。对所选作品中作者的选择做了较好的比较和对照。", "pageStart": 60, "pageEnd": 60},
+        {"minScore": 9, "maxScore": 10, "text": "论文显示出对文本特征和/或作者更广泛的选择一贯做了有见地和有说服力的分析。对这些特征和/或选择如何有助于意义的建构有很好的评价。对所选作品中作者的选择做了很好的比较和对照。", "pageStart": 60, "pageEnd": 60}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper2",
+      "level": "both",
+      "criterion": "C",
+      "title": "重点和组织",
+      "maxScore": 5,
+      "questions": ["对思想观点的表达在何种程度上是有条理的、平衡的和有重点的？"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 60, "pageEnd": 60},
+        {"minScore": 1, "maxScore": 1, "text": "论文经常跑题。思想观点之间缺乏联系。", "pageStart": 60, "pageEnd": 60},
+        {"minScore": 2, "maxScore": 2, "text": "论文仅有时扣题，对作品的处理可能是不平衡的。思想观点之间有一些联系，但并不总是连贯的。", "pageStart": 60, "pageEnd": 61},
+        {"minScore": 3, "maxScore": 3, "text": "论文保持扣题，尽管有一些失误；对作品的处理在很大程度上是平衡的。思想观点的展开在很大程度上有逻辑性；通常是融会贯通的。", "pageStart": 60, "pageEnd": 61},
+        {"minScore": 4, "maxScore": 4, "text": "论文在很大程度上清楚并保持扣题；对作品的处理是平衡的。思想观点的展开有逻辑性；做到了融会贯通。", "pageStart": 61, "pageEnd": 61},
+        {"minScore": 5, "maxScore": 5, "text": "论文清楚并保持扣题；对作品的处理非常平衡。思想观点的展开有逻辑性并且令人信服；之间有密切联系。", "pageStart": 61, "pageEnd": 61}
+      ]
+    },
+    {
+      "course": "language_literature",
+      "guideVersion": "language-literature-2021",
+      "assessmentType": "paper2",
+      "level": "both",
+      "criterion": "D",
+      "title": "语言",
+      "maxScore": 5,
+      "questions": ["语言的清晰、富于变化和准确程度如何？", "在何种程度上选择了适当的语体和风格？语体指适合这篇论文的词汇、语气、句子结构和术语等语言要素。"],
+      "descriptors": [
+        {"minScore": 0, "maxScore": 0, "text": "作业没有达到以下细则描述的任何标准。", "pageStart": 61, "pageEnd": 61},
+        {"minScore": 1, "maxScore": 1, "text": "语言基本上不清晰、不适当；有许多语法、词汇和句子结构方面的错误；基本上没有语体和风格意识。", "pageStart": 61, "pageEnd": 61},
+        {"minScore": 2, "maxScore": 2, "text": "语言有时清晰并措辞谨慎；尽管错误和不一致的情况明显，但语法、词汇和句子结构仍较为准确；所采用的语体和风格在一定程度上适合作业。", "pageStart": 61, "pageEnd": 62},
+        {"minScore": 3, "maxScore": 3, "text": "语言清晰并措辞谨慎；尽管有些瑕疵，但语法、词汇和句子结构的准确度尚可；所采用的语体和风格大都适合作业。", "pageStart": 61, "pageEnd": 62},
+        {"minScore": 4, "maxScore": 4, "text": "语言清晰并措辞谨慎；语法、词汇和句子结构相当准确；所采用的语体和风格始终适合作业。", "pageStart": 62, "pageEnd": 62},
+        {"minScore": 5, "maxScore": 5, "text": "语言非常清晰、有效、经过了细心选择且精准；语法、词汇和句子结构高度准确；所采用的语体和风格有效且适合作业。", "pageStart": 62, "pageEnd": 62}
+      ]
+    }
+  ]
+}

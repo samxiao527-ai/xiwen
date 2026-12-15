@@ -1,0 +1,28 @@
+{
+  "activeGuideVersion": "language-literature-2021",
+  "sources": [
+    {
+      "id": "official-langlit-2021",
+      "file": "2021DP.pdf",
+      "pages": 107,
+      "sha256": "1d1d132a5fb77be7d8e2f0d1ec5344ad41ffb059f16d56e796978092a09c969f",
+      "rightsStatus": "internal_pilot",
+      "commercialUseBasis": null,
+      "rightsNote": "内部试点资料：仅获内部试点使用授权，未取得公开商业使用依据。公开收费上线前必须取得授权或替换为获授权材料并重新导入知识库。",
+      "status": "active",
+      "rubricPages": "47-76"
+    },
+    {
+      "id": "paper1-guide-2025",
+      "file": "试卷一 指导.pdf",
+      "pages": 141,
+      "sha256": "0dd8fd776a411c7c1976e0d6ab5dfcbcd9ba42e987707c7d6fd850277deb168b",
+      "rightsStatus": "internal_pilot",
+      "commercialUseBasis": null,
+      "rightsNote": "内部试点资料：仅获内部试点使用授权，未取得公开商业使用依据。公开收费上线前必须取得授权或替换为获授权材料并重新导入知识库。",
+      "status": "active",
+      "samplePages": "88-113",
+      "ocrRequired": true
+    }
+  ]
+}

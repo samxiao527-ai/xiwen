@@ -1,0 +1,101 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { uploadText, type UploadPhase } from '@/lib/upload-text';
+import { UPLOAD_ACCEPT } from '@/lib/upload-rules';
+import { toUserErrorMessage } from '@/lib/ui-errors';
+
+export function UploadField({
+  id,
+  label = '上传作文文件',
+  hint = '支持 TXT、MD、DOCX、PDF 与 JPG、PNG、GIF、WEBP 图片，最大 5 MiB；图片会自动 OCR 提取文字。',
+  onText,
+}: {
+  id: string;
+  label?: string;
+  hint?: string;
+  onText: (text: string) => void;
+}) {
+  const [status, setStatus] = useState<'idle' | 'reading' | 'success' | 'error'>('idle');
+  const [message, setMessage] = useState('');
+  const [filename, setFilename] = useState('');
+  const [phase, setPhase] = useState<UploadPhase>('preparing');
+  const [progress, setProgress] = useState<number | undefined>();
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setStatus('reading');
+    setFilename(file.name);
+    setPhase('preparing');
+    setProgress(undefined);
+    setMessage('');
+    try {
+      const text = await uploadText(file, {
+        signal: controller.signal,
+        onProgress: (nextProgress, nextPhase) => {
+          if (controllerRef.current !== controller) return;
+          setProgress(nextProgress);
+          setPhase(nextPhase);
+        },
+      });
+      if (controllerRef.current !== controller) return;
+      onText(text);
+      setStatus('success');
+      setMessage(`已读取 ${text.length} 个字符，并已填入文本框。`);
+    } catch (cause) {
+      if (controllerRef.current !== controller) return;
+      if (cause instanceof DOMException && cause.name === 'AbortError') return;
+      setStatus('error');
+      setMessage(toUserErrorMessage(cause, 'upload'));
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null;
+    }
+  }
+
+  function cancel() {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    setStatus('idle');
+    setMessage('已取消上传。');
+  }
+
+  const readingLabel = phase === 'processing'
+    ? '正在提取文字…'
+    : phase === 'uploading' && progress !== undefined
+      ? `正在上传 ${progress}%`
+      : '正在准备文件…';
+
+  return (
+    <div className="upload-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        name="file"
+        type="file"
+        accept={UPLOAD_ACCEPT}
+        onChange={(event) => {
+          void upload(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+        disabled={status === 'reading'}
+        aria-invalid={status === 'error'}
+        aria-describedby={`${id}-hint${message ? ` ${id}-message` : ''}`}
+      />
+      <p id={`${id}-hint`} className="field-hint">{hint}</p>
+      {status === 'reading' ? (
+        <div>
+          <p role="status">{readingLabel}</p>
+          <progress className="upload-progress" max={100} value={phase === 'uploading' ? progress : undefined} aria-label={`上传 ${filename}`} />
+          <button type="button" className="chip-button" onClick={cancel}>取消上传</button>
+        </div>
+      ) : null}
+      {message ? <p id={`${id}-message`} className={status === 'error' ? 'form-error' : status === 'success' ? 'form-success' : 'field-hint'} role={status === 'error' ? 'alert' : 'status'}>{message}</p> : null}
+    </div>
+  );
+}
