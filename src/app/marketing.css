@@ -249,12 +249,13 @@
   box-shadow: 0 12px 40px rgb(15 23 42 / 5%);
 }
 .auth-view-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-block-end: 24px; padding: 4px; border-radius: 9px; background: #f1f5f9; }
-.auth-view-tabs button { min-block-size: 42px; padding: 8px 16px; border: 0; border-radius: 6px; background: transparent; color: #64748b; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.auth-view-tabs button { min-block-size: 42px; padding: 8px 16px; border: 0; border-radius: 6px; background: transparent; color: #64748b; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .auth-view-tabs button:hover { color: #0b0d10; }
 .auth-view-tabs button[aria-selected="true"] { background: #fff; color: #0b0d10; box-shadow: 0 1px 4px rgb(15 23 42 / 8%); }
 .auth-view-tabs button:focus-visible, .auth-text-button:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; }
 .auth-form-heading { margin-block-end: 28px; }
-.auth-form-heading h2 { color: #0b0d10; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
+.auth-form-heading h2 { color: #0b0d10; font-size: 24px; font-weight: 500; letter-spacing: -.025em; }
+.login-page .login-form .field label { font-weight: 500; }
 .auth-form-heading > span { display: block; margin-block-start: 10px; color: #64748b; font-size: 13px; }
 .login-page .login-form { gap: 20px; }
 .login-page .login-form .field { gap: 8px; }
