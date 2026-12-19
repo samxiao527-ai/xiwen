@@ -49,6 +49,7 @@ export const sampleReport: GradingReport = {
           citations: [
             demoCitation('demo-a1', '官方评分标准 · Paper 1 标准 A', 12, 12, '高分应答须展现对文本内容与作者意图的透彻理解。'),
           ],
+          sourceEvidence: { paragraph: 1, excerpt: '他不得不重新理解“归乡”的意义。' },
           essayEvidence: { paragraph: 2, excerpt: '叙述者在此刻意识到，所谓归乡不过是一场自我投射。' },
         },
         {
@@ -60,6 +61,7 @@ export const sampleReport: GradingReport = {
           citations: [
             demoCitation('demo-b1', '官方评分标准 · Paper 1 标准 B', 13, 14, '须分析作者手法的选择如何服务于意义与效果的建构。'),
           ],
+          sourceEvidence: { paragraph: 1, excerpt: '褪色的门牌、改道的河流与记忆中的街道彼此错位' },
           essayEvidence: { paragraph: 3, excerpt: '作者用了大量水的意象，还有今昔对比。' },
         },
         {
@@ -71,6 +73,7 @@ export const sampleReport: GradingReport = {
           citations: [
             demoCitation('demo-c1', '官方评分标准 · Paper 1 标准 C', 15, 15, '应答须组织连贯，观点发展有序。'),
           ],
+          sourceEvidence: { paragraph: 1, excerpt: '多年后，叙述者重返江边旧居。' },
           essayEvidence: { paragraph: 4, excerpt: '由此可见，水的意象再次证明了作者对时间的敏感。' },
         },
         {
@@ -82,15 +85,31 @@ export const sampleReport: GradingReport = {
           citations: [
             demoCitation('demo-d1', '官方评分标准 · Paper 1 标准 D', 16, 16, '语言须清晰、准确，语域恰当。'),
           ],
+          sourceEvidence: { paragraph: 1, excerpt: '改道的河流' },
           essayEvidence: { paragraph: 3, excerpt: '这个隐喻用的很好，很有暗喻的效果。' },
         },
       ],
     },
   ],
   suggestions: [
-    { responseIndex: 0, paragraph: 3, problem: '手法分析停留在罗列层面', action: '挑一个意象写透：先引原文细节，再解释它如何改变读者对叙述者的判断，最后扣回引导题。' },
-    { responseIndex: 0, paragraph: 4, problem: '第三、四段论点重复', action: '把第四段改为推进段：引入一个新角度（如叙述视角），而不是重申意象结论。' },
-    { responseIndex: 0, paragraph: 3, problem: '术语混用', action: '统一使用「隐喻」，并在首次出现时给出最小定义。' },
+    {
+      responseIndex: 0, paragraph: 3, problem: '手法分析停留在罗列层面',
+      action: '挑一个意象写透：先引原文细节，再解释它如何改变读者对叙述者的判断，最后扣回引导题。',
+      sourceEvidence: { paragraph: 1, excerpt: '改道的河流' },
+      essayEvidence: { paragraph: 3, excerpt: '作者用了大量水的意象，还有今昔对比。' },
+    },
+    {
+      responseIndex: 0, paragraph: 4, problem: '第三、四段论点重复',
+      action: '把第四段改为推进段：引入一个新角度（如叙述视角），而不是重申意象结论。',
+      sourceEvidence: { paragraph: 1, excerpt: '他不得不重新理解“归乡”的意义。' },
+      essayEvidence: { paragraph: 4, excerpt: '由此可见，水的意象再次证明了作者对时间的敏感。' },
+    },
+    {
+      responseIndex: 0, paragraph: 3, problem: '术语混用',
+      action: '统一使用「隐喻」，并在首次出现时给出最小定义。',
+      sourceEvidence: { paragraph: 1, excerpt: '褪色的门牌' },
+      essayEvidence: { paragraph: 3, excerpt: '这个隐喻用的很好，很有暗喻的效果。' },
+    },
   ],
   nextTime: '先写「手法—效果—意义」三步框架，再填文本细节；每一段只承担一个新论点。',
 };

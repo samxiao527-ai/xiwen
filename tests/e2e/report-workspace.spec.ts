@@ -4,15 +4,25 @@ import { sampleGradingInput, sampleReport as publicSampleReport } from '@/lib/sa
 import { adminClient, bindReportCredit, createStudent, deleteStudent, grantReportCredits, login, sampleReport as seededSampleReport, seedReport } from './helpers';
 
 const evidenceMarker = (code: string) => `标准 ${code} 评分证据`;
+const sourceEvidenceMarker = (code: string) => `被分析原文：标准 ${code} 评分证据`;
 const evidenceLocator = (code: string, paragraph: number) => `定位原文：标准 ${code}，第 ${paragraph} 段`;
+const essayEvidenceLocator = (code: string, paragraph: number) => `定位学生稿：标准 ${code}，第 ${paragraph} 段`;
+const sourceEvidenceLocator = (code: string, paragraph: number) => `定位原文：标准 ${code}，第 ${paragraph} 段`;
 
-test('样例双栏支持证据与建议双向定位、取消和标签状态清理', async ({ page }) => {
+test('样例三联支持标准与建议双证据定位、取消和标签状态清理', async ({ page }) => {
   await page.goto('/sample-report');
   const workspace = page.locator('.report-workspace');
+  const source = page.locator('.report-workspace__source-panel');
+  const essay = page.locator('.report-workspace__essay-panel');
+  const feedback = page.locator('.report-workspace__feedback-panel');
   await expect(workspace).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('样例 · Paper 1 文本分析');
   await expect(page.getByRole('heading', { name: '14 / 20' })).toBeVisible();
-  await expect(page.locator('[data-source-text]')).not.toHaveAttribute('open', '');
+  await expect(source).toBeVisible();
+  await expect(essay).toBeVisible();
+  await expect(feedback).toBeVisible();
+  await expect(source).toContainText('多年后，叙述者重返江边旧居。');
+  await expect(page.locator('[data-source-text]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '按建议修改' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '登录后批改我的作文' })).toBeVisible();
 
@@ -22,22 +32,73 @@ test('样例双栏支持证据与建议双向定位、取消和标签状态清�
   await expect(evidenceCard).toHaveAttribute('data-selected', 'true');
   await expect(evidenceCard).toBeFocused();
   await expect(evidenceCard).toContainText('作者用了大量水的意象，还有今昔对比。');
+  await expect(evidenceCard).toContainText('褪色的门牌、改道的河流与记忆中的街道彼此错位');
 
   await page.getByRole('button', { name: evidenceMarker('B'), exact: true }).click();
   await expect(evidenceCard).toHaveAttribute('data-selected', 'false');
-  await page.getByRole('button', { name: evidenceLocator('B', 3), exact: true }).click();
+  await page.getByRole('button', { name: essayEvidenceLocator('B', 3), exact: true }).click();
   const exactMatch = page.locator('mark[data-origin-anchor="evidence:0:B:1"]');
   await expect(exactMatch).toHaveText('作者用了大量水的意象，还有今昔对比。');
   await expect(exactMatch).toBeFocused();
-  await page.getByRole('button', { name: evidenceLocator('B', 3), exact: true }).click();
+  await page.getByRole('button', { name: essayEvidenceLocator('B', 3), exact: true }).click();
   await expect(page.locator('mark[data-origin-anchor]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: sourceEvidenceLocator('B', 1), exact: true }).click();
+  const sourceMatch = page.locator('mark[data-source-anchor="evidence:0:B:1"]');
+  await expect(sourceMatch).toHaveText('褪色的门牌、改道的河流');
+  await expect(sourceMatch).toBeFocused();
+  await expect.poll(async () => (
+    await source.locator('.report-workspace__exact-highlight').allTextContents()
+  ).join('')).toBe('褪色的门牌、改道的河流与记忆中的街道彼此错位');
+  await expect(page.getByRole('button', { name: sourceEvidenceMarker('D'), exact: true })).toBeVisible();
+  await expect(exactMatch).toHaveText('作者用了大量水的意象，还有今昔对比。');
+  await page.getByRole('button', { name: sourceEvidenceLocator('B', 1), exact: true }).click();
+  await expect(page.locator('mark[data-source-anchor]')).toHaveCount(0);
+  await expect(source.locator('.report-workspace__exact-highlight')).toHaveCount(0);
 
   await page.getByRole('button', { name: '修改建议 1', exact: true }).click();
   await expect(page.getByRole('tab', { name: '修改建议 3' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('[data-feedback-anchor="suggestion:0:0"]')).toHaveAttribute('data-selected', 'true');
+  const suggestionCard = page.locator('[data-feedback-anchor="suggestion:0:0"]');
+  await expect(suggestionCard).toHaveAttribute('data-selected', 'true');
+  await page.getByRole('button', { name: '定位原文：修改建议 1，第 1 段', exact: true }).click();
+  await expect(page.locator('mark[data-source-anchor="suggestion:0:0"]')).toHaveText('改道的河流');
+  await page.getByRole('button', { name: '定位学生稿：修改建议 1，第 3 段', exact: true }).click();
+  await expect(page.locator('mark[data-origin-anchor="suggestion:0:0"]')).toHaveText('作者用了大量水的意象，还有今昔对比。');
+  await page.getByRole('button', { name: '定位学生稿：修改建议 1，第 3 段', exact: true }).click();
+  await expect(page.locator('mark[data-origin-anchor], mark[data-source-anchor]')).toHaveCount(0);
+
   await page.getByRole('tab', { name: '总评' }).click();
   await expect(page.locator('[data-feedback-anchor][data-selected="true"]')).toHaveCount(0);
-  await expect(page.locator('mark[data-origin-anchor]')).toHaveCount(0);
+  await expect(page.locator('mark[data-origin-anchor], mark[data-source-anchor]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: sourceEvidenceMarker('A'), exact: true })).toBeVisible();
+});
+
+test('选中锚点后手动翻页不跳回且新锚点仍自动定位分页', async ({ page }) => {
+  await page.goto('/sample-report');
+  await page.getByRole('tab', { name: '段落批注 4' }).click();
+  const pageCount = page.locator('.report-workspace__pagination-count');
+
+  await page.getByRole('button', { name: evidenceMarker('A'), exact: true }).click();
+  await expect(page.locator('[data-feedback-anchor="evidence:0:A:0"]')).toHaveAttribute('data-selected', 'true');
+  await expect(pageCount).toHaveText('1 / 4');
+  await page.getByRole('button', { name: '下一条', exact: true }).click();
+  await expect(page.locator('[data-feedback-anchor="evidence:0:B:1"]')).toBeVisible();
+  await expect(pageCount).toHaveText('2 / 4');
+
+  await page.getByRole('button', { name: evidenceMarker('D'), exact: true }).click();
+  await expect(page.locator('[data-feedback-anchor="evidence:0:D:3"]')).toHaveAttribute('data-selected', 'true');
+  await expect(pageCount).toHaveText('3 / 4');
+
+  await page.getByRole('button', { name: '修改建议 1', exact: true }).click();
+  await expect(page.locator('[data-feedback-anchor="suggestion:0:0"]')).toHaveAttribute('data-selected', 'true');
+  await expect(pageCount).toHaveText('1 / 3');
+  await page.getByRole('button', { name: '下一条', exact: true }).click();
+  await expect(page.locator('[data-feedback-anchor="suggestion:0:1"]')).toBeVisible();
+  await expect(pageCount).toHaveText('2 / 3');
+
+  await page.getByRole('button', { name: '修改建议 3', exact: true }).click();
+  await expect(page.locator('[data-feedback-anchor="suggestion:0:2"]')).toHaveAttribute('data-selected', 'true');
+  await expect(pageCount).toHaveText('3 / 3');
 });
 
 test('标签键盘操作与引用抽屉焦点返回可用', async ({ page }) => {
@@ -70,10 +131,14 @@ test('打印样例包含完整原文、评分、建议与出处且不受屏幕�
   const printed = page.locator('.report-workspace__print');
   await expect(printed).toBeVisible();
   await expect(page.locator('.report-workspace__screen')).toBeHidden();
+  await expect(printed.locator('.report-print__source')).toHaveCount(1);
+  await expect(printed.locator('.report-print__source-paragraph')).toHaveCount(1);
   await expect(printed.locator('.report-print__essay')).toHaveCount(1);
   await expect(printed.locator('.report-print__paragraph')).toHaveCount(5);
   await expect(printed.locator('.report-print__criterion')).toHaveCount(4);
+  await expect(printed.locator('.report-print__criterion .report-print__evidence')).toHaveCount(8);
   await expect(printed.locator('.report-print__suggestion')).toHaveCount(3);
+  await expect(printed.locator('.report-print__suggestion .report-print__evidence')).toHaveCount(6);
   await expect(printed.getByRole('heading', { name: '总评' })).toBeVisible();
   await expect(printed.getByRole('button', { name: /出处：《官方评分标准 · Paper 1 标准 A》/ })).toBeVisible();
   await expect(page.getByRole('tab', { name: '段落批注 4' })).toBeHidden();
@@ -88,29 +153,42 @@ test('移动端定位自动切换视图并保留标签、滚动位置与 44px �
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/sample-report');
+  const source = page.locator('.report-workspace__source-panel');
   const essay = page.locator('.report-workspace__essay-panel');
   const feedback = page.locator('.report-workspace__feedback-panel');
   await expect(feedback).toBeVisible();
+  await expect(source).toBeHidden();
   await expect(essay).toBeHidden();
 
   await page.getByRole('tab', { name: '段落批注 4' }).click();
   await page.getByRole('button', { name: '下一条', exact: true }).click();
-  await page.getByRole('button', { name: evidenceLocator('B', 3), exact: true }).click();
+  await page.getByRole('button', { name: essayEvidenceLocator('B', 3), exact: true }).click();
   await expect(essay).toBeVisible();
+  await expect(source).toBeHidden();
   await expect(feedback).toBeHidden();
-  await expect(page.locator('mark[data-origin-anchor="evidence:0:B:1"]')).toBeVisible();
+  await expect(page.locator('mark[data-origin-anchor="evidence:0:B:1"]')).toBeFocused();
 
   await page.getByRole('button', { name: evidenceMarker('A'), exact: true }).click();
   await expect(feedback).toBeVisible();
+  await expect(source).toBeHidden();
   await expect(essay).toBeHidden();
   await expect(page.getByRole('tab', { name: '段落批注 4' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: sourceEvidenceLocator('A', 1), exact: true }).click();
+  await expect(source).toBeVisible();
+  await expect(essay).toBeHidden();
+  await expect(feedback).toBeHidden();
+  await expect(page.locator('mark[data-source-anchor="evidence:0:A:0"]')).toBeFocused();
+  await page.getByRole('button', { name: '反馈', exact: true }).click();
+  await page.getByRole('button', { name: sourceEvidenceLocator('A', 1), exact: true }).click();
+  await expect(page.locator('mark[data-source-anchor], mark[data-origin-anchor]')).toHaveCount(0);
+
   const scroller = page.locator('.report-workspace__feedback-scroll');
   await scroller.evaluate((element) => {
     element.scrollTop = Math.min(140, element.scrollHeight - element.clientHeight);
   });
   const previousScroll = await scroller.evaluate((element) => element.scrollTop);
 
-  await page.getByRole('button', { name: '原文', exact: true }).click();
+  await page.getByRole('button', { name: '学生稿', exact: true }).click();
   await page.getByRole('button', { name: '反馈', exact: true }).click();
   await expect(page.getByRole('tab', { name: '段落批注 4' })).toHaveAttribute('aria-selected', 'true');
   expect(await scroller.evaluate((element) => element.scrollTop)).toBe(previousScroll);
@@ -131,27 +209,45 @@ function hlFixture(userId: string): { input: GradingInput; report: GradingReport
   const firstInput = sampleGradingInput.responses[0];
   const firstBreak = firstInput.content.indexOf('\n\n');
   const secondContent = `第二篇应答从不同角度开篇，先界定归乡经验中的空间与心理距离。${firstInput.content.slice(firstBreak)}`;
+  const secondSource = '第二篇原文写潮声穿过空屋，叙述者在旧阶前停下，远处渡船没有返航。';
   const input: GradingInput = {
     course: 'language_literature', level: 'HL', assessmentType: 'paper1',
-    responses: [firstInput, { ...firstInput, guidingQuestion: '第二篇引导题如何分析叙述视角？', content: secondContent }],
+    responses: [firstInput, { ...firstInput, sourceText: secondSource, guidingQuestion: '第二篇引导题如何分析叙述视角？', content: secondContent }],
   };
   const firstResponse = publicSampleReport.responses[0];
+  const secondResponse = {
+    ...firstResponse,
+    responseIndex: 1,
+    score: 16,
+    criteria: firstResponse.criteria.map((criterion, index) => ({
+      ...criterion,
+      sourceEvidence: { paragraph: 1, excerpt: ['潮声穿过空屋', '旧阶前停下', '远处渡船', '没有返航'][index] },
+    })),
+  };
   const report: GradingReport = {
     ...publicSampleReport,
     userId,
     level: 'HL',
     totalScore: 30,
     maxScore: 40,
-    responses: [firstResponse, { ...firstResponse, responseIndex: 1, score: 16 }],
+    responses: [firstResponse, secondResponse],
     suggestions: [
-      { responseIndex: 1, paragraph: 1, problem: '第二篇首要问题', action: '第二篇首要改法' },
-      { responseIndex: 0, paragraph: 3, problem: '第一篇首要问题', action: '第一篇首要改法' },
+      {
+        responseIndex: 1, paragraph: 1, problem: '第二篇首要问题', action: '第二篇首要改法',
+        sourceEvidence: { paragraph: 1, excerpt: '潮声穿过空屋' },
+        essayEvidence: { paragraph: 1, excerpt: '第二篇应答从不同角度开篇' },
+      },
+      {
+        responseIndex: 0, paragraph: 3, problem: '第一篇首要问题', action: '第一篇首要改法',
+        sourceEvidence: { paragraph: 1, excerpt: '改道的河流' },
+        essayEvidence: { paragraph: 3, excerpt: '作者用了大量水的意象，还有今昔对比。' },
+      },
     ],
   };
   return { input, report };
 }
 
-test('Paper 1 HL 两侧同步应答、清理选中并完整打印全部应答', async ({ page }) => {
+test('Paper 1 HL 三联同步应答、隔离证据、清理选中并完整打印全部应答', async ({ page }) => {
   const student = await createStudent();
   try {
     await login(page, student.email, student.password);
@@ -189,10 +285,17 @@ test('Paper 1 HL 两侧同步应答、清理选中并完整打印全部应答', 
     await page.getByRole('button', { name: '应答 2', exact: true }).click();
     await expect(page.getByRole('tab', { name: '段落批注 4' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('[data-feedback-anchor][data-selected="true"]')).toHaveCount(0);
-    await expect(page.locator('[data-feedback-anchor="evidence:1:B:1"]')).toBeVisible();
     expect(await feedbackScroller.evaluate((element) => element.scrollTop)).toBe(0);
+    expect(await page.locator('.report-workspace__source-scroll').evaluate((element) => element.scrollTop)).toBe(0);
     expect(await page.locator('.report-workspace__essay-scroll').evaluate((element) => element.scrollTop)).toBe(0);
+    await page.getByRole('button', { name: '下一条', exact: true }).click();
+    await expect(page.locator('[data-feedback-anchor="evidence:1:B:1"]')).toBeVisible();
+    await expect(page.locator('.report-workspace__source-panel')).toContainText('潮声穿过空屋');
+    await expect(page.locator('.report-workspace__source-panel')).not.toContainText('多年后，叙述者重返江边旧居');
     await expect(page.locator('.report-workspace__essay-panel')).toContainText('第二篇应答从不同角度开篇');
+    await page.getByRole('button', { name: sourceEvidenceLocator('B', 1), exact: true }).click();
+    await expect(page.locator('mark[data-source-anchor="evidence:1:B:1"]')).toHaveText('旧阶前停下');
+    await expect(page.locator('[data-source-anchor="evidence:0:B:1"]')).toHaveCount(0);
 
     await page.getByRole('tab', { name: '修改建议 1' }).click();
     await expect(page.locator('.report-workspace__tab-panel')).toContainText('第二篇首要问题');
@@ -201,30 +304,92 @@ test('Paper 1 HL 两侧同步应答、清理选中并完整打印全部应答', 
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: '应答 1', exact: true }).click();
-    await page.getByRole('button', { name: '原文', exact: true }).click();
+    await page.getByRole('button', { name: '学生稿', exact: true }).click();
     const essayScroller = page.locator('.report-workspace__essay-scroll');
     await essayScroller.evaluate((element) => { element.scrollTop = 220; });
     expect(await essayScroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     await page.getByRole('button', { name: '反馈', exact: true }).click();
     await page.getByRole('button', { name: '应答 2', exact: true }).click();
-    await page.getByRole('button', { name: '原文', exact: true }).click();
+    await page.getByRole('button', { name: '学生稿', exact: true }).click();
     expect(await essayScroller.evaluate((element) => element.scrollTop)).toBe(0);
 
     await page.getByRole('button', { name: '反馈', exact: true }).click();
     await page.getByRole('tab', { name: '段落批注 4' }).click();
     await feedbackScroller.evaluate((element) => { element.scrollTop = 140; });
     await page.getByRole('button', { name: '原文', exact: true }).click();
+    await expect(page.locator('.report-workspace__source-panel')).toBeVisible();
     await page.getByRole('button', { name: '应答 1', exact: true }).click();
     await page.getByRole('button', { name: '反馈', exact: true }).click();
     expect(await feedbackScroller.evaluate((element) => element.scrollTop)).toBe(0);
 
     await page.emulateMedia({ media: 'print' });
     const printed = page.locator('.report-workspace__print');
+    await expect(printed.locator('.report-print__source')).toHaveCount(2);
+    await expect(printed.locator('.report-print__source-paragraph')).toHaveCount(2);
     await expect(printed.locator('.report-print__essay')).toHaveCount(2);
     await expect(printed.locator('.report-print__response')).toHaveCount(2);
     await expect(printed.locator('.report-print__criterion')).toHaveCount(8);
+    await expect(printed.locator('.report-print__criterion .report-print__evidence')).toHaveCount(16);
     await expect(printed.locator('.report-print__suggestion')).toHaveCount(2);
+    await expect(printed.locator('.report-print__suggestion .report-print__evidence')).toHaveCount(4);
     await expect(page.locator('.report-workspace__screen')).toBeHidden();
+  } finally {
+    await deleteStudent(student.id);
+  }
+});
+
+test('Paper 1 旧报告缺原文引证时保留学生稿定位、全部建议与打印降级说明', async ({ page }) => {
+  const student = await createStudent();
+  try {
+    await login(page, student.email, student.password);
+    await grantReportCredits(student.id, 1);
+    const { input, report } = hlFixture(student.id);
+    input.level = 'SL';
+    input.responses = [input.responses[0]];
+    report.level = 'SL';
+    report.totalScore = 14;
+    report.maxScore = 20;
+    report.responses = [report.responses[0]];
+    report.suggestions = report.suggestions.filter((suggestion) => suggestion.responseIndex === 0);
+    for (const criterion of report.responses[0].criteria) delete criterion.sourceEvidence;
+    for (const suggestion of report.suggestions) {
+      delete suggestion.sourceEvidence;
+      delete suggestion.essayEvidence;
+    }
+
+    const admin = adminClient();
+    const { data: essay, error: essayError } = await admin.from('essays').insert({
+      user_id: student.id, course: 'language_literature', level: 'SL', assessment_type: 'paper1', title: 'Paper 1 旧报告降级',
+    }).select().single();
+    expect(essayError).toBeNull();
+    const { data: revision, error: revisionError } = await admin.from('essay_revisions').insert({
+      essay_id: essay!.id, user_id: student.id, revision_number: 1, input,
+    }).select().single();
+    expect(revisionError).toBeNull();
+    const { data: seeded, error: reportError } = await admin.from('reports').insert({
+      revision_id: revision!.id, user_id: student.id, status: 'complete', total_score: 14, max_score: 20,
+      guide_version: 'language-literature-2021', report, model: 'fixture',
+    }).select().single();
+    expect(reportError).toBeNull();
+    await bindReportCredit(student.id, seeded!.id);
+
+    await page.goto(`/reports/${seeded!.id}`);
+    await expect(page.locator('.report-workspace__source-panel')).toContainText('多年后，叙述者重返江边旧居');
+    await page.getByRole('tab', { name: '段落批注 4' }).click();
+    await expect(page.locator('.report-workspace__tab-panel')).toContainText('旧报告未保存原文引证');
+    await expect(page.getByRole('button', { name: /^定位原文：/ })).toHaveCount(0);
+    await page.getByRole('button', { name: essayEvidenceLocator('A', 2), exact: true }).click();
+    await expect(page.locator('mark[data-origin-anchor="evidence:0:A:0"]')).toBeFocused();
+    await page.getByRole('tab', { name: '修改建议 1' }).click();
+    await expect(page.locator('.report-workspace__tab-panel')).toContainText('旧报告未保存原文引证');
+    await expect(page.locator('.report-workspace__tab-panel')).toContainText('第一篇首要改法');
+    await expect(page.getByRole('button', { name: '定位学生稿：修改建议 1，第 3 段', exact: true })).toBeVisible();
+
+    await page.emulateMedia({ media: 'print' });
+    const printed = page.locator('.report-workspace__print');
+    await expect(printed.locator('.report-print__criterion')).toHaveCount(4);
+    await expect(printed.locator('.report-print__suggestion')).toHaveCount(1);
+    await expect(printed.locator('.report-print__evidence').filter({ hasText: '旧报告未保存原文引证' })).toHaveCount(5);
   } finally {
     await deleteStudent(student.id);
   }
@@ -242,10 +407,22 @@ test('旧输入校验失败时保留完整反馈但不生成正文标记或定�
     await expect(page.getByRole('heading', { name: '原文暂不可用' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '24 / 30' })).toBeVisible();
     await page.getByRole('tab', { name: '段落批注 4' }).click();
-    await expect(page.locator('[data-feedback-anchor]')).toHaveCount(4);
-    await expect(page.locator('.report-workspace__marker')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /定位原文：/ })).toHaveCount(0);
-    await expect(page.locator('.report-workspace__tab-panel')).toContainText('两部作品的叙述者都选择沉默');
+    const criteria = seededSampleReport(student.id).responses[0].criteria;
+    for (const [index, code] of (['C', 'A', 'B', 'D'] as const).entries()) {
+      const criterion = criteria.find((item) => item.criterion === code)!;
+      const currentCard = page.locator('[data-feedback-anchor]');
+      await expect(currentCard).toHaveCount(1);
+      await expect(currentCard.locator('.report-workspace__card-kicker')).toContainText(`标准 ${code}`);
+      await expect(currentCard).toContainText(criterion.reason);
+      await expect(page.locator('.report-workspace__marker')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^定位(?:原文|学生稿)：/ })).toHaveCount(0);
+      if (code === 'A') await expect(currentCard).toContainText('两部作品的叙述者都选择沉默');
+      if (index < 3) {
+        await page.getByRole('button', { name: '下一条', exact: true }).click();
+      } else {
+        await expect(page.getByRole('button', { name: '下一条', exact: true })).toBeDisabled();
+      }
+    }
   } finally {
     await deleteStudent(student.id);
   }

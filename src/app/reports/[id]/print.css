@@ -14,15 +14,16 @@
   .report-print__header { margin-block-end: 24pt; padding-block-end: 16pt; border-block-end: 1px solid #999; }
   .report-print__header h1 { margin-block: 8pt 12pt; font-size: 24pt; }
   .report-print__header p, .report-print__overall p { font-size: 11pt; }
-  .report-print__essay, .report-print__overall { break-before: page; }
-  .report-print__header + .report-print__essay { break-before: auto; }
+  .report-print__source, .report-print__essay, .report-print__overall { break-before: page; }
+  .report-print__header + .report-print__source, .report-print__header + .report-print__essay, .report-print__source + .report-print__essay { break-before: auto; }
   .report-print__response + .report-print__response { break-before: page; }
-  .report-print__essay h2, .report-print__overall h2, .report-print__response > h2 { margin-block-end: 14pt; font-size: 18pt; }
-  .report-print__essay h3, .report-print__response h3 { margin-block: 12pt 6pt; font-size: 13pt; }
-  .report-print__essay p, .report-print__response p { line-height: 1.65; }
+  .report-print__source h2, .report-print__essay h2, .report-print__overall h2, .report-print__response > h2 { margin-block-end: 14pt; font-size: 18pt; }
+  .report-print__source h3, .report-print__essay h3, .report-print__response h3 { margin-block: 12pt 6pt; font-size: 13pt; }
+  .report-print__source p, .report-print__essay p, .report-print__response p { line-height: 1.65; }
   .report-print__context { margin-block-end: 16pt; }
   .report-print__context p { white-space: pre-wrap; }
-  .report-print__paragraph { margin: 0 0 12pt; text-indent: 2em; line-height: 1.85; break-inside: avoid; }
+  .report-print__source-paragraph, .report-print__paragraph { margin: 0 0 12pt; text-indent: 2em; line-height: 1.85; break-inside: avoid; }
+  .report-print__evidence { margin-block: 8pt; padding-inline-start: 9pt; border-inline-start: 1px solid #777; }
   .report-print__overall { margin-block-end: 20pt; }
   .report-print__coach, .report-print__criterion, .report-print__suggestion { break-inside: avoid; box-shadow: none; }
   .report-print__coach { margin-block: 14pt; padding: 12pt; border: 1px solid #bbb; }

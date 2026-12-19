@@ -17,7 +17,7 @@ test('营销应用壳提供主导航、法律入口且移动端无横向滚动',
 test('首页只描述现有能力且不承诺越界结果', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByText('语言与文学 2021 考纲', { exact: true })).toBeVisible();
+  await expect(page.getByText('语言与文学 · 2021 版评分细则 · AI 非官方评估', { exact: true })).toBeVisible();
   await expect(page.getByText('AI 反馈仅供学习参考 不替代教师评价', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toHaveCount(0);
 

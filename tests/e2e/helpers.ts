@@ -9,13 +9,15 @@ export function adminClient() {
 
 export async function createStudent() {
   const email = `e2e-student-${crypto.randomUUID()}@example.test`;
-  const password = `E2E!${crypto.randomUUID()}${crypto.randomUUID()}a9`;
+  const password = `E2E!${crypto.randomUUID()}a9`;
   const { data, error } = await adminClient().auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   return { id: data.user.id, email, password };
 }
 
 export async function login(page: Page, email: string, password: string, next?: string) {
+  // 每个测试身份使用独立的文档保留网段来源，避免共享本地代理的认证限流桶。
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 200) + 1}` });
   await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
   await page.getByLabel('邮箱').fill(email);
   await page.getByLabel('密码', { exact: true }).fill(password);

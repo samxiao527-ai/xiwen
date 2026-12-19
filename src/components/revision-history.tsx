@@ -8,13 +8,14 @@ export interface RevisionHistoryItem {
   createdAt: string;
 }
 
-export function RevisionHistory({ reportId, totalScore, history }: {
+export function RevisionHistory({ totalScore, history, previousReportId = null }: {
   reportId: string;
   totalScore: number;
   history: RevisionHistoryItem[];
+  previousReportId?: string | null;
 }) {
-  const currentIndex = history.findIndex((item) => item.id === reportId);
-  const improvement = currentIndex > 0 ? totalScore - history[currentIndex - 1].totalScore : null;
+  const previous = previousReportId ? history.find((item) => item.id === previousReportId) : undefined;
+  const improvement = previous ? totalScore - previous.totalScore : null;
 
   return (
     <aside className="revision-history" aria-labelledby="history-heading">

@@ -67,9 +67,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   const [seenKey, setSeenKey] = useState(draftKey);
   const [uploadNotice, setUploadNotice] = useState('');
   const [attachOpen, setAttachOpen] = useState(false);
-  const [showKeyboardHint, setShowKeyboardHint] = useState(() => {
-    try { return localStorage.getItem('xiwen:composer-shortcuts-seen') !== '1'; } catch { return true; }
-  });
+  const [showKeyboardHint, setShowKeyboardHint] = useState(true);
   const [sendPressed, setSendPressed] = useState(false);
   const [phantomText, setPhantomText] = useState<string | null>(null);
   const attachmentsRef = useRef(attachments);
@@ -94,6 +92,22 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
     setAttachments(restored);
     setUploadNotice('');
   }
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 700px)');
+    function updateKeyboardHint() {
+      let shortcutsSeen = false;
+      try { shortcutsSeen = localStorage.getItem('xiwen:composer-shortcuts-seen') === '1'; } catch { /* 存储不可用时仍按当前媒体状态显示。 */ }
+      setShowKeyboardHint(media.matches && !shortcutsSeen);
+    }
+    updateKeyboardHint();
+    media.addEventListener('change', updateKeyboardHint);
+    window.addEventListener('storage', updateKeyboardHint);
+    return () => {
+      media.removeEventListener('change', updateKeyboardHint);
+      window.removeEventListener('storage', updateKeyboardHint);
+    };
+  }, []);
 
   useEffect(() => {
     const controllers = uploadControllers.current;

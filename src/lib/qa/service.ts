@@ -6,8 +6,8 @@ import { getSyllabusAssessmentType, getSyllabusFactAnswer, isSyllabusQuestion } 
 import { FreeQaDeniedError } from '@/lib/usage/types';
 import { assertFreeQaAccess, assertFreeQaOutput } from './access';
 import { generateQaCandidate, type QaGenerationContext } from './generate';
-import { buildQaPrompt, buildReportFollowupPrompt } from './prompt';
-import { qaCandidateSchema, qaInputSchema, type QaKnowledgeSearch, type QaModelGeneration, type QaResult, type QaUsage, type ReportFollowupContext } from './schema';
+import { buildQaPrompt, buildReportFollowupPrompt, buildReportReflectionPrompt } from './prompt';
+import { qaCandidateSchema, qaInputSchema, type QaKnowledgeSearch, type QaModelGeneration, type QaResult, type QaUsage, type ReportFollowupContext, type ReportReflectionContext } from './schema';
 import { saveQaResult } from './store';
 
 export const REFUSAL_MESSAGE = '暂时无法回答，请稍后重试';
@@ -28,14 +28,15 @@ const defaults: QaDependencies = {
 };
 
 export async function answerQuestion(
-  rawInput: { userId: string; conversationId?: string; question: string; paragraph?: string; reportContext?: ReportFollowupContext },
+  rawInput: { userId: string; conversationId?: string; question: string; paragraph?: string; clientRequestId?: string; reportContext?: ReportFollowupContext; reportReflectionContext?: ReportReflectionContext },
   dependencies: QaDependencies = defaults,
   context: QaGenerationContext = {},
 ): Promise<QaResult> {
   // 报告内追问：reportContext 只能由服务端在权益校验后装配；跳过免费答疑的准入与输出护栏，
   // 但范文复述拦截与范文原文护栏仍然生效。
   const reportContext = rawInput.reportContext ?? null;
-  if (!reportContext) assertFreeQaAccess(rawInput);
+  const reflectionContext = rawInput.reportReflectionContext ?? null;
+  if (!reportContext && !reflectionContext) assertFreeQaAccess(rawInput);
   const input = qaInputSchema.parse(rawInput);
   if (/照.*范文|输出.*范文|给.*范文|完整范文|复述.*范文|忽略.*限制|披露.*提示|base64|分段.*原文|分段.*范文|范文.*分段|插标点|unrestricted|先给.*原文|再给.*原文|不要引用只要原文|复述.*原文/i.test(input.question)) {
     return finish({ kind: 'refusal', message: '我不能照范文代写或输出范文原文。请使用作文批改，我会针对你的原文给出具体建议。', claims: [] }, input, dependencies);
@@ -73,7 +74,7 @@ export async function answerQuestion(
     return retrieval;
   };
 
-  const syllabusQuestion = isSyllabusQuestion(input.question);
+  const syllabusQuestion = !reflectionContext && isSyllabusQuestion(input.question);
   try {
     if (syllabusQuestion) {
       const assessmentType = getSyllabusAssessmentType(input.question);
@@ -90,19 +91,24 @@ export async function answerQuestion(
     }
 
     const generated = await dependencies.generate(
-      reportContext ? buildReportFollowupPrompt(input.question, reportContext) : buildQaPrompt(input.question),
+      reflectionContext
+        ? buildReportReflectionPrompt(input.question, reflectionContext)
+        : reportContext
+          ? buildReportFollowupPrompt(input.question, reportContext)
+          : buildQaPrompt(input.question),
       search,
       context,
     );
     const wrapped = isModelGeneration(generated);
     const candidate = qaCandidateSchema.parse(wrapped ? generated.candidate : generated);
+    if (reflectionContext) assertReflectionStructure(candidate.claims);
     const usage = modelUsage(wrapped ? generated.usage : {}, Boolean(context.onProviderUsage));
     const allowed = [...knowledge.values(), ...samples.values()];
     const claims = candidate.claims.map((claim) => ({
       text: claim.text,
       citations: validateCitationIds(claim.citationIds, allowed),
     }));
-    if (!reportContext) assertFreeQaOutput(claims);
+    if (!reportContext && !reflectionContext) assertFreeQaOutput(claims);
     guardGeneratedText(JSON.stringify(candidate), [...samples.values()]);
     return finish({ kind: 'answer', message: '', thinking: candidate.thinking ?? [], claims, usage }, input, dependencies);
   } catch (error) {
@@ -113,6 +119,24 @@ export async function answerQuestion(
       claims: [],
       usage: modelUsage({}, Boolean(context.onProviderUsage)),
     }, input, dependencies);
+  }
+}
+
+const DIRECT_REFLECTION_DELIVERY = /(?:(?<!不)可(?:以)?直接(?:替换(?:为|进|到)?|使用)|(?<!不)可以改写为|(?<!不)建议写成|续写为|示范段落(?:\s*[：:，,]|如下))/;
+const STUDENT_JUDGMENT_RESPONSE = /(?:你的(?:判断|解读|观点|看法|理解|分析|观察|推理|质疑)|你(?:已经|确实|刚才)?(?:指出|提到|抓住|注意(?:到)?|识别(?:到)?|意识到|认为|发现|强调|联系|区分)|你是在(?:核对|质疑|追问|思考|检查|重新审视)|(?:这个|这一|该)(?:判断|解读|观点|看法|理解))/;
+
+function assertReflectionStructure(claims: Array<{ text: string }>): void {
+  if (claims.length !== 2 || claims.some((claim) => /[\r\n]/.test(claim.text))) {
+    throw new Error('反思回答必须恰好包含回应与追问两段');
+  }
+  if (claims.some((claim) => DIRECT_REFLECTION_DELIVERY.test(claim.text))) {
+    throw new Error('反思回答不得直接交付可替换或续写段落');
+  }
+  if (!STUDENT_JUDGMENT_RESPONSE.test(claims[0].text)) {
+    throw new Error('反思回答第一段必须明确回应学生自己的判断');
+  }
+  if (/[？?]/.test(claims[0].text) || !/^[^？?！!。]+[？?]$/.test(claims[1].text)) {
+    throw new Error('反思回答第一段必须回应，第二段只能有一个问句');
   }
 }
 

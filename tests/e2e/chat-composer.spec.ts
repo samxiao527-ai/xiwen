@@ -7,7 +7,7 @@ function chatResponse(message: string, extra: Record<string, unknown> = {}) {
   return {
     conversationId: '11111111-2222-3333-4444-555555555555',
     userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001',
-    assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+    assistantMessageId: crypto.randomUUID(),
     replayed: false,
     warning: null,
     message,
@@ -203,7 +203,7 @@ test.describe('聊天输入区', () => {
     await input.fill('这段内容必须保留');
     await input.press('Enter');
 
-    await expect(page.locator('.message-scroll').getByRole('alert')).toContainText('暂时无法回复，请稍后重试。你的输入已保留。');
+    await expect(page.locator('.message-scroll').getByRole('alert')).toContainText('操作未能完成，请稍后重试；你的数据未受影响。');
     await expect(input).toHaveValue('这段内容必须保留');
     // 失败的乐观消息已撤回，用户气泡不存在。
     await expect(page.locator('.message-user')).toHaveCount(0);
@@ -223,7 +223,7 @@ test.describe('聊天输入区', () => {
     await input.fill('登录前的草稿');
     await input.press('Enter');
 
-    await expect(page.locator('.message-scroll').getByRole('alert')).toContainText('请先登录');
+    await expect(page.locator('.message-scroll').getByRole('alert')).toContainText('操作未能完成，请稍后重试；你的数据未受影响。');
     await expect(input).toHaveValue('登录前的草稿');
     const relogin = page.getByRole('link', { name: '重新登录' });
     await expect(relogin).toBeVisible();
@@ -244,7 +244,7 @@ test.describe('聊天输入区', () => {
 
     const fileInput = page.locator('#chat-attachment');
     await fileInput.setInputFiles({ name: 'broken.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('x') });
-    await expect(page.getByText('读取文件失败，请重试或直接粘贴正文')).toBeVisible();
+    await expect(page.getByText('文件暂时无法读取，请重试或直接粘贴正文。')).toBeVisible();
     expect(uploadCalls).toBe(1);
 
     failUpload = false;

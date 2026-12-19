@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { GradingReport } from '@/lib/grading/schema';
+import type { GradingInput } from '@/lib/grading/schema';
+import type { ReportComparison } from '@/lib/grading/report-detail';
 import { toUserErrorMessage } from '@/lib/ui-errors';
 import { ReportView, type RevisionHistoryItem } from '@/components/report-view';
 
@@ -12,6 +14,8 @@ interface ReportDetailPayload {
   report: GradingReport | null;
   title: string;
   revisionId: string;
+  gradingInput: GradingInput | null;
+  comparison: ReportComparison | null;
   history: RevisionHistoryItem[];
 }
 
@@ -123,7 +127,7 @@ export function ReportCard({
           <details className="report-details" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
             <summary>完整报告（逐条评分、建议与修改轨迹）</summary>
             <div className="report-details-body">
-              <ReportView report={detail.report} reportId={reportId} title={detail.title} history={detail.history} revisionId={detail.revisionId} />
+              <ReportView report={detail.report} reportId={reportId} title={detail.title} history={detail.history} revisionId={detail.revisionId} gradingInput={detail.gradingInput} comparison={detail.comparison} />
             </div>
           </details>
         </>

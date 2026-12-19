@@ -15,3 +15,7 @@ knowledge/private/
 .vercel
 review-output/
 .env*
+
+# 本地开发临时产物
+supabase/.temp/
+.tmp/

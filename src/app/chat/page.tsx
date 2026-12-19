@@ -10,6 +10,7 @@ import { parseGradingInput } from '@/lib/grading/schema';
 import type { Citation } from '@/lib/knowledge/types';
 import type { ChatContext } from '@/lib/chat/schema';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { normalizeStructuredContent } from '@/lib/chat/structured-content';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
       <ConsentGate />
       <ChatWorkspace
         key={conversationId ?? 'new'}
+        currentUserId={user.id}
         initialConversationId={conversationId}
         initialMessages={messages}
         initialContext={context}
@@ -164,7 +166,7 @@ async function loadChatWorkspaceData(userId: string, c: string | undefined, revi
       content: row.content as string,
       citations: (row.citations ?? []) as Citation[],
       paragraphFeedback: (row.paragraph_feedback ?? null) as ChatMessage['paragraphFeedback'],
-      structured: (row.structured_content ?? undefined) as ChatMessage['structured'],
+      structured: normalizeStructuredContent((row.structured_content ?? undefined) as ChatMessage['structured']),
       createdAt: row.created_at as string,
       attachments: attachmentsByMessage.get(row.id as string),
     })),

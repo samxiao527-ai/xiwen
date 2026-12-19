@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowRight, Check, LockKeyhole, Mail } from 'lucide-react';
 import { CURRENT_TERMS_VERSION } from '@/lib/account/terms';
+import { safeNext as sanitizeNext } from '@/lib/auth/auth-contract';
 import { Button } from '@/components/ui/button';
 import { StatusMessage } from '@/components/ui/status-message';
 
@@ -22,7 +23,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
   const [status, setStatus] = useState<AuthStatus>('idle');
   const [message, setMessage] = useState('');
   const [errorCode, setErrorCode] = useState('');
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/chat';
+  const safeNext = sanitizeNext(next);
   const busy = status === 'submitting' || status === 'resending';
 
   if (email) {
@@ -201,7 +202,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
                 <LockKeyhole size={18} aria-hidden="true" />
                 <input
                   id="login-password" name="password" type="password" autoComplete={view === 'register' ? 'new-password' : 'current-password'}
-                  minLength={10} maxLength={72} required value={password}
+                  minLength={view === 'register' ? 10 : undefined} maxLength={72} required value={password}
                   onChange={(event) => { setPassword(event.target.value); if (status === 'error') setStatus('idle'); }}
                   placeholder={view === 'register' ? '设置登录密码' : '输入登录密码'}
                 />

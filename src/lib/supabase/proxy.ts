@@ -61,14 +61,10 @@ export async function updateSession(request: NextRequest) {
       headers: { 'Retry-After': String(rate.retryAfterSeconds) },
     });
   }
-  // 登录、注册和找回密码接口必须允许未登录访问。
+  // 登录、注册和找回密码接口必须允许未登录访问；其他 API 返回机器可读 401，
+  // 不能把 fetch 请求重定向到 HTML 登录页。
   if (!user && !path.startsWith('/api/auth/')) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
-    loginUrl.search = '';
-    loginUrl.searchParams.set('auth', 'required');
-    loginUrl.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
-    return NextResponse.redirect(loginUrl);
+    return Response.json({ error: '请先登录' }, { status: 401 });
   }
   return response;
 }

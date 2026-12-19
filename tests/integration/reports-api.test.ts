@@ -21,6 +21,7 @@ vi.mock('@/lib/auth', () => ({
 }));
 import { POST } from '@/app/api/reports/route';
 import { grantReportCredits } from '@/lib/entitlements/service';
+import { createTask } from '@/lib/tasks/runner';
 
 let admin: SupabaseClient;
 let userId: string;
@@ -130,5 +131,31 @@ describe.skipIf(!enabled)('批改报告 API', () => {
     const { data: reportRows } = await admin.from('reports').select('id,status,total_score').eq('id', retriedBody.reportId);
     expect(reportRows).toHaveLength(1);
     expect(reportRows?.[0]).toMatchObject({ status: 'complete', total_score: 15 });
+  });
+
+  it('已取消任务返回稳定的 task_cancelled 冲突代码', async () => {
+    const idempotencyKey = crypto.randomUUID();
+    const task = await createTask({
+      userId,
+      kind: 'grading',
+      idempotencyKey,
+      input: {
+        course: 'language_literature', level: 'SL', assessmentType: 'paper2',
+        question: '比较两位作者如何表现孤独。', works: ['作品甲', '作品乙'], content: '比较分析正文'.repeat(20),
+      },
+    });
+    const { error } = await admin.from('tasks').update({ status: 'cancelled' }).eq('id', task.id).eq('user_id', userId);
+    expect(error).toBeNull();
+
+    const response = await POST(new Request('http://localhost/api/reports', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        course: 'language_literature', level: 'SL', assessmentType: 'paper2',
+        question: '比较两位作者如何表现孤独。', works: ['作品甲', '作品乙'], content: '比较分析正文'.repeat(20),
+        idempotencyKey,
+      }),
+    }));
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: 'task_cancelled' });
   });
 });

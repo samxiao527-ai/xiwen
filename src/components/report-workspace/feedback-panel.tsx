@@ -8,38 +8,90 @@ import { criterionTitles } from '@/lib/grading/criteria';
 import { citationLabel } from '@/lib/knowledge/citations';
 import type { EvidenceAnchor, FeedbackTab, ReportAnchor, SuggestionAnchor, WorkspaceParagraph, WorkspaceResponse } from '@/lib/grading/report-workspace';
 
-function anchorParagraph(anchor: ReportAnchor): number {
-  return anchor.kind === 'evidence' ? anchor.criterion.essayEvidence.paragraph : anchor.suggestion.paragraph;
+type LocateTarget = 'source' | 'essay';
+type Destination = LocateTarget | 'feedback';
+
+function anchorEvidence(anchor: ReportAnchor, target: LocateTarget) {
+  if (anchor.kind === 'evidence') {
+    return target === 'source' ? anchor.criterion.sourceEvidence : anchor.criterion.essayEvidence;
+  }
+  return target === 'source' ? anchor.suggestion.sourceEvidence : anchor.suggestion.essayEvidence;
 }
 
-function LocateButton({ anchor, selected, onActivate }: {
+function anchorParagraph(anchor: ReportAnchor, target: LocateTarget): number | null {
+  return anchorEvidence(anchor, target)?.paragraph
+    ?? (target === 'essay' && anchor.kind === 'suggestion' ? anchor.suggestion.paragraph : null);
+}
+
+function LocateButton({ anchor, target, paper1, selected, onActivate }: {
   anchor: ReportAnchor;
+  target: LocateTarget;
+  paper1: boolean;
   selected: boolean;
-  onActivate: (anchor: ReportAnchor) => void;
+  onActivate: (anchor: ReportAnchor, target: LocateTarget) => void;
 }) {
   const subject = anchor.kind === 'evidence'
     ? `标准 ${anchor.criterion.criterion}`
     : `修改建议 ${anchor.displayIndex + 1}`;
+  const paragraph = anchorParagraph(anchor, target);
+  const action = target === 'source' ? '定位原文' : paper1 ? '定位学生稿' : '定位原文';
   return (
     <button
       type="button"
       className="report-workspace__locate"
-      aria-label={`定位原文：${subject}，第 ${anchorParagraph(anchor)} 段`}
+      aria-label={`${action}：${subject}，第 ${paragraph} 段`}
       aria-pressed={selected}
-      onClick={() => onActivate(anchor)}
-    >定位原文</button>
+      onClick={() => onActivate(anchor, target)}
+    >{action}</button>
   );
 }
 
-function UnavailableLocation() {
-  return <p className="report-workspace__unavailable">此反馈无法定位到原文，内容仍可查看。</p>;
+function EvidenceBlock({ anchor, target, paper1, inputUnavailable, selected, selectedDestination, onActivate }: {
+  anchor: ReportAnchor;
+  target: LocateTarget;
+  paper1: boolean;
+  inputUnavailable: boolean;
+  selected: boolean;
+  selectedDestination: Destination | null;
+  onActivate: (anchor: ReportAnchor, target: LocateTarget) => void;
+}) {
+  const evidence = anchorEvidence(anchor, target);
+  const location = target === 'source' ? anchor.sourceTarget : anchor.target;
+  const subject = target === 'source' ? '被分析原文' : '学生稿';
+  return (
+    <section className="report-workspace__evidence" aria-label={`${subject}引证`}>
+      <p className="report-workspace__evidence-label">
+        {subject}引证{evidence ? ` · 第 ${evidence.paragraph} 段` : ''}
+      </p>
+      {evidence ? <blockquote>“{evidence.excerpt}”</blockquote> : null}
+      {!evidence && target === 'source' && paper1 ? (
+        <p className="report-workspace__unavailable">旧报告未保存原文引证，其余反馈仍可查看。</p>
+      ) : null}
+      {location ? (
+        <LocateButton
+          anchor={anchor}
+          target={target}
+          paper1={paper1}
+          selected={selected && selectedDestination === target}
+          onActivate={onActivate}
+        />
+      ) : evidence || target === 'essay' ? (
+        <p className="report-workspace__unavailable">
+          {inputUnavailable ? `${subject}暂不可用，无法定位。` : `${subject}引证段落越界，无法定位。`}
+        </p>
+      ) : null}
+    </section>
+  );
 }
 
-function EvidenceCard({ anchor, selected, inputUnavailable, onActivate, onCitation }: {
+function EvidenceCard({ anchor, selected, selectedDestination, paper1, sourceUnavailable, essayUnavailable, onActivate, onCitation }: {
   anchor: EvidenceAnchor;
   selected: boolean;
-  inputUnavailable: boolean;
-  onActivate: (anchor: ReportAnchor) => void;
+  selectedDestination: Destination | null;
+  paper1: boolean;
+  sourceUnavailable: boolean;
+  essayUnavailable: boolean;
+  onActivate: (anchor: ReportAnchor, target: LocateTarget) => void;
   onCitation: (citation: Citation) => void;
 }) {
   const { criterion } = anchor;
@@ -52,17 +104,18 @@ function EvidenceCard({ anchor, selected, inputUnavailable, onActivate, onCitati
     >
       <div className="report-workspace__card-heading">
         <div>
-          <p className="report-workspace__card-kicker">标准 {criterion.criterion} · 第 {criterion.essayEvidence.paragraph} 段</p>
+          <p className="report-workspace__card-kicker">标准 {criterion.criterion} · 学生稿第 {criterion.essayEvidence.paragraph} 段</p>
           <h3>{criterionTitles[criterion.criterion]}</h3>
         </div>
         <strong>{criterion.score} / {criterion.maxScore}</strong>
       </div>
       {selected ? <span className="report-workspace__selected-badge">已选中</span> : null}
-      <blockquote>“{criterion.essayEvidence.excerpt}”</blockquote>
+      {paper1 ? (
+        <EvidenceBlock anchor={anchor} target="source" paper1 selected={selected} selectedDestination={selectedDestination} inputUnavailable={sourceUnavailable} onActivate={onActivate} />
+      ) : null}
+      <EvidenceBlock anchor={anchor} target="essay" paper1={paper1} inputUnavailable={essayUnavailable} selected={selected} selectedDestination={selectedDestination} onActivate={onActivate} />
       <p>{criterion.reason}</p>
       {criterion.strengths.length ? <p className="report-workspace__strength"><strong>亮点：</strong>{criterion.strengths.join('；')}</p> : null}
-      {anchor.target ? <LocateButton anchor={anchor} selected={selected} onActivate={onActivate} /> : <UnavailableLocation />}
-      {inputUnavailable ? <p className="report-workspace__unavailable">原文暂不可用。</p> : null}
       <div className="citation-links">
         {criterion.citations.map((item) => (
           <button type="button" key={item.chunkId} onClick={() => onCitation(item)}>{citationLabel(item)}</button>
@@ -72,11 +125,15 @@ function EvidenceCard({ anchor, selected, inputUnavailable, onActivate, onCitati
   );
 }
 
-function SuggestionCard({ anchor, selected, multipleResponses, onActivate }: {
+function SuggestionCard({ anchor, selected, selectedDestination, paper1, sourceUnavailable, essayUnavailable, multipleResponses, onActivate }: {
   anchor: SuggestionAnchor & { paragraph?: WorkspaceParagraph };
   selected: boolean;
+  selectedDestination: Destination | null;
+  paper1: boolean;
+  sourceUnavailable: boolean;
+  essayUnavailable: boolean;
   multipleResponses: boolean;
-  onActivate: (anchor: ReportAnchor) => void;
+  onActivate: (anchor: ReportAnchor, target: LocateTarget) => void;
 }) {
   const { suggestion } = anchor;
   return (
@@ -88,21 +145,24 @@ function SuggestionCard({ anchor, selected, multipleResponses, onActivate }: {
     >
       <div className="report-workspace__card-heading">
         <div>
-          <p className="report-workspace__card-kicker">建议 {anchor.displayIndex + 1} · {multipleResponses ? `应答 ${suggestion.responseIndex + 1} · ` : ''}第 {suggestion.paragraph} 段</p>
+          <p className="report-workspace__card-kicker">建议 {anchor.displayIndex + 1} · {multipleResponses ? `应答 ${suggestion.responseIndex + 1} · ` : ''}学生稿第 {suggestion.paragraph} 段</p>
           <h3>{suggestion.problem}</h3>
         </div>
       </div>
       {selected ? <span className="report-workspace__selected-badge">已选中</span> : null}
+      {paper1 ? (
+        <EvidenceBlock anchor={anchor} target="source" paper1 selected={selected} selectedDestination={selectedDestination} inputUnavailable={sourceUnavailable} onActivate={onActivate} />
+      ) : null}
+      <EvidenceBlock anchor={anchor} target="essay" paper1={paper1} inputUnavailable={essayUnavailable} selected={selected} selectedDestination={selectedDestination} onActivate={onActivate} />
       {anchor.paragraph ? (
         anchor.paragraph.text.length > 160 ? (
           <details className="report-workspace__suggestion-source">
-            <summary>查看第 {suggestion.paragraph} 段原文</summary>
+            <summary>查看学生稿第 {suggestion.paragraph} 段</summary>
             <p>{anchor.paragraph.text}</p>
           </details>
-        ) : <p className="report-workspace__suggestion-source"><strong>对应原文：</strong>{anchor.paragraph.text}</p>
-      ) : <p className="report-workspace__unavailable">对应段落原文暂不可用。</p>}
+        ) : <p className="report-workspace__suggestion-source"><strong>对应学生稿：</strong>{anchor.paragraph.text}</p>
+      ) : <p className="report-workspace__unavailable">对应段落学生稿暂不可用。</p>}
       <p className="report-workspace__action"><strong>具体改法：</strong>{suggestion.action}</p>
-      {anchor.target ? <LocateButton anchor={anchor} selected={selected} onActivate={onActivate} /> : <UnavailableLocation />}
     </article>
   );
 }
@@ -147,15 +207,16 @@ function Overview({ report, model }: { report: GradingReport; model: WorkspaceRe
   );
 }
 
-export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, revisionId, sample, onTabChange, onAnchorActivate, onCitation }: {
+export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, selectedDestination = null, revisionId, sample, onTabChange, onAnchorActivate, onCitation }: {
   report: GradingReport;
   model: WorkspaceResponse;
   activeTab: FeedbackTab;
   selectedAnchorId: string | null;
+  selectedDestination?: Destination | null;
   revisionId: string;
   sample: boolean;
   onTabChange: (tab: FeedbackTab) => void;
-  onAnchorActivate: (anchor: ReportAnchor) => void;
+  onAnchorActivate: (anchor: ReportAnchor, target: LocateTarget) => void;
   onCitation: (citation: Citation) => void;
 }) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -168,13 +229,15 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, revi
   const nextSuggestion = model.suggestions[0];
 
   const [page, setPage] = useState<{ annotations: number; suggestions: number }>({ annotations: 0, suggestions: 0 });
+  const [previousAnchorId, setPreviousAnchorId] = useState<string | null>(null);
 
-  // 选中锚点变化时同步分页，使对应卡片立即渲染，便于父级滚动/聚焦。
-  if (activeTab !== 'overview') {
+  // 仅在选中锚点变化时调整分页，让目标卡片在父级聚焦前完成渲染。
+  if (activeTab !== 'overview' && previousAnchorId !== selectedAnchorId) {
+    setPreviousAnchorId(selectedAnchorId);
     const list = activeTab === 'annotations' ? model.evidence : model.suggestions;
     const index = list.findIndex((anchor) => anchor.id === selectedAnchorId);
     if (index >= 0 && index !== page[activeTab]) {
-      setPage((prev) => ({ ...prev, [activeTab]: index }));
+      setPage({ ...page, [activeTab]: index });
     }
   }
 
@@ -240,7 +303,10 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, revi
                   <EvidenceCard
                     anchor={model.evidence[page.annotations]}
                     selected={selectedAnchorId === model.evidence[page.annotations].id}
-                    inputUnavailable={model.paragraphs.length === 0}
+                    selectedDestination={selectedDestination}
+                    paper1={report.assessmentType === 'paper1'}
+                    sourceUnavailable={model.sourceParagraphs.length === 0}
+                    essayUnavailable={model.paragraphs.length === 0}
                     onActivate={onAnchorActivate}
                     onCitation={onCitation}
                   />
@@ -270,6 +336,10 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, revi
                   <SuggestionCard
                     anchor={{ ...model.suggestions[page.suggestions], paragraph: model.paragraphs[model.suggestions[page.suggestions].suggestion.paragraph - 1] }}
                     selected={selectedAnchorId === model.suggestions[page.suggestions].id}
+                    selectedDestination={selectedDestination}
+                    paper1={report.assessmentType === 'paper1'}
+                    sourceUnavailable={model.sourceParagraphs.length === 0}
+                    essayUnavailable={model.paragraphs.length === 0}
                     multipleResponses={report.responses.length > 1}
                     onActivate={onAnchorActivate}
                   />

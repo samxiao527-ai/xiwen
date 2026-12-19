@@ -7,7 +7,7 @@ function chatResponse(conversationId: string, message: string) {
   return {
     conversationId,
     userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001',
-    assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+    assistantMessageId: crypto.randomUUID(),
     replayed: false,
     warning: null,
     message,

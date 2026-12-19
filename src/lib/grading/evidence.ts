@@ -23,3 +23,13 @@ export function verifyEssayEvidence(content: string, evidence: EssayEvidence): b
   if (!excerpt) return false;
   return normalizeEvidenceText(paragraphs[evidence.paragraph - 1]).includes(excerpt);
 }
+
+// 引用逐字命中了其他段落时返回正确的 1 起始段号，用于自动纠偏；
+// 全文都未逐字命中（模型改写／编造引用）返回 null，仍按校验失败处理。
+export function locateEssayEvidence(content: string, excerpt: string): number | null {
+  const normalized = normalizeEvidenceText(excerpt);
+  if (!normalized) return null;
+  const paragraphs = splitEssayParagraphs(content);
+  const index = paragraphs.findIndex((paragraph) => normalizeEvidenceText(paragraph).includes(normalized));
+  return index === -1 ? null : index + 1;
+}

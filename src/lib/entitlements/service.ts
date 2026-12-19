@@ -186,6 +186,21 @@ export async function getReportCreditBalance(userId: string): Promise<ReportCred
 
 // 报告访问闸门：本人 + 有效预占绑定（reserved/committed）可看完整报告；
 // 仅 released 绑定且报告未完成时只允许看 pending/failed 页（无 report_json 可泄）。
+// 历史列表只批量识别完整报告权限；released 的失败/进行中报告语义不适用于这里。
+export async function listFullAccessReportIds(
+  admin: SupabaseClient,
+  userId: string,
+  reportIds: string[],
+): Promise<Set<string>> {
+  const ids = [...new Set(reportIds)];
+  if (ids.length === 0) return new Set();
+  const { data, error } = await admin.from('report_credit_reservations')
+    .select('report_id').eq('user_id', userId).in('report_id', ids)
+    .in('status', ['reserved', 'committed']);
+  if (error) throw error;
+  return new Set(((data ?? []) as Array<{ report_id: string | null }>).flatMap((row) => row.report_id ? [row.report_id] : []));
+}
+
 export async function requireReportAccess(userId: string, reportId: string, admin?: SupabaseClient): Promise<void> {
   const client = admin ?? createSupabaseAdminClient();
   const { data: report, error } = await client.from('reports').select('id,user_id,status').eq('id', reportId).maybeSingle();

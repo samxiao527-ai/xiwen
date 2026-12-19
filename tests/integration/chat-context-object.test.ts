@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadProjectEnv } from '../../scripts/env';
-import type { GradingReport } from '@/lib/grading/schema';
+import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 
 loadProjectEnv('.env.test');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -59,7 +59,11 @@ interface ChatResponse {
   decision: {
     kind: string;
     context: { currentObject: { type: string; id: string } | null };
-    structured?: { export?: { reportId: string; title: string } };
+    structured?: {
+      export?: { reportId: string; title: string };
+      reportHandoff?: boolean;
+      reportDraft?: GradingInput;
+    };
   };
 }
 
@@ -113,10 +117,12 @@ describe.skipIf(!enabled)('聊天 contextObject 播种（旧 ?revise= / ?report=
     if (otherUserId) await admin.auth.admin.deleteUser(otherUserId);
   });
 
-  it('旧 revise 入口：播种 essay 后发送修改稿，原作文新增 revision_number 而非新建 essay', async () => {
+  it('旧 revise 入口：修改稿交接详细报告，不提前新增 revision/report/task', async () => {
     const tag = crypto.randomUUID().slice(0, 8);
     const seed = await seedEssayWithRevision(userId, tag);
     const essaysBefore = (await admin.from('essays').select('id', { count: 'exact', head: true }).eq('user_id', userId)).count ?? 0;
+    const reportsBefore = (await admin.from('reports').select('id', { count: 'exact', head: true }).eq('user_id', userId)).count ?? 0;
+    const tasksBefore = (await admin.from('tasks').select('id', { count: 'exact', head: true }).eq('user_id', userId)).count ?? 0;
 
     const revisedContent = '修改稿正文：作者甲以寒冷与沉默的意象交织表现孤独，结尾呼应开头。'.repeat(3);
     generate.mockResolvedValue({
@@ -133,16 +139,21 @@ describe.skipIf(!enabled)('聊天 contextObject 播种（旧 ?revise= / ?report=
       contextObject: { type: 'essay', id: seed.essayId },
       clientRequestId: `req-seed-revise-${tag}`,
     }))).json() as ChatResponse;
-    expect(sent.decision.kind).toBe('task_created');
+    expect(sent.decision.kind).toBe('reply');
+    expect(sent.decision.structured).toMatchObject({ reportHandoff: true });
+    expect(sent.decision.structured?.reportDraft).toEqual({ ...seed.input, content: revisedContent, essayId: seed.essayId });
     expect(sent.decision.context.currentObject).toMatchObject({ type: 'essay', id: seed.essayId });
+    expect(grade).not.toHaveBeenCalled();
 
     const essaysAfter = (await admin.from('essays').select('id', { count: 'exact', head: true }).eq('user_id', userId)).count ?? 0;
     expect(essaysAfter).toBe(essaysBefore);
     const { data: revisions } = await admin.from('essay_revisions')
       .select('id,revision_number,input').eq('essay_id', seed.essayId).order('revision_number');
-    expect(revisions).toHaveLength(2);
-    expect(revisions?.[1]).toMatchObject({ revision_number: 2 });
-    expect((revisions?.[1].input as { content: string }).content).toBe(revisedContent);
+    expect(revisions).toHaveLength(1);
+    expect(revisions?.[0]).toMatchObject({ revision_number: 1 });
+    expect((revisions?.[0].input as { content: string }).content).toBe(seed.input.content);
+    expect((await admin.from('reports').select('id', { count: 'exact', head: true }).eq('user_id', userId)).count ?? 0).toBe(reportsBefore);
+    expect((await admin.from('tasks').select('id', { count: 'exact', head: true }).eq('user_id', userId)).count ?? 0).toBe(tasksBefore);
   });
 
   it('旧 report 入口：播种 report 后“导出这份报告”命中当前报告', async () => {

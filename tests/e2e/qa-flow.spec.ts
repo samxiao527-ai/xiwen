@@ -1,9 +1,40 @@
 import { expect, test } from '@playwright/test';
-import { createStudent, deleteStudent, login } from './helpers';
+import rubricData from '../../knowledge/official/language-literature-2021-rubrics.json' with { type: 'json' };
+import type { RubricDefinition } from '@/lib/knowledge/types';
+import { adminClient, createStudent, deleteStudent, login } from './helpers';
+
+const paper1A = (rubricData.rubrics as RubricDefinition[]).find((rubric) =>
+  rubric.assessmentType === 'paper1' && rubric.criterion === 'A',
+);
+if (!paper1A) throw new Error('缺少 Paper 1 标准 A 测试资料');
 
 test('免费带出处答疑与未覆盖常识回答', async ({ page }) => {
   const student = await createStudent();
+  const sourceId = `e2e-qa-source-${student.id}`;
+  const admin = adminClient();
   try {
+    const { error: sourceError } = await admin.from('sources').insert({
+      id: sourceId, title: 'E2E 内部试点评分标准', kind: 'official', course: 'language_literature',
+      guide_version: 'language-literature-2021', status: 'active', rights_status: 'internal_pilot',
+      checksum: `e2e-${student.id}`,
+    });
+    expect(sourceError).toBeNull();
+    const { error: chunksError } = await admin.from('knowledge_chunks').insert({
+      id: `e2e-qa-rubric-${student.id}-A`,
+      source_id: sourceId,
+      ordinal: 1,
+      text: [paper1A.title, ...paper1A.questions, ...paper1A.descriptors.map((item) => `${item.minScore}–${item.maxScore} 分：${item.text}`)].join('\n'),
+      page_start: Math.min(...paper1A.descriptors.map((item) => item.pageStart)),
+      page_end: Math.max(...paper1A.descriptors.map((item) => item.pageEnd)),
+      chapter: '试卷一·标准 A',
+      tags: ['官方评分标准', '锁定'],
+      kind: 'official_rubric',
+      assessment_type: 'paper1',
+      criterion: 'A',
+      guide_version: paper1A.guideVersion,
+      active: true,
+    });
+    expect(chunksError).toBeNull();
     await login(page, student.email, student.password);
     const request = page.context().request;
 
@@ -35,12 +66,13 @@ test('免费带出处答疑与未覆盖常识回答', async ({ page }) => {
     expect(citedBody.decision?.structured?.qa?.claims?.[0].citations?.length).toBeGreaterThan(0);
 
   } finally {
+    await admin.from('sources').delete().eq('id', sourceId);
     await deleteStudent(student.id);
   }
 });
 
 
-test('考纲事实问题展示思考摘要与确定性答案，但隐藏资料界面', async ({ page }) => {
+test('考纲事实问题展示思考摘要与确定性答案，出处按需展开', async ({ page }) => {
   const student = await createStudent();
   try {
     await login(page, student.email, student.password);
@@ -89,9 +121,17 @@ test('考纲事实问题展示思考摘要与确定性答案，但隐藏资料�
     await expect(page.locator('.assistant-thinking-summary')).toContainText('先核对 Criterion C');
     await expect(page.locator('.reference-chip')).toHaveCount(0);
     await expect(page.locator('.reference-section')).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.citation-dialog')).toBeHidden();
     await expect(page.locator('.message-assistant')).not.toContainText('官方评分标准');
     await expect(page.locator('.message-assistant')).not.toContainText('第 60–61 页');
+    const trigger = page.getByRole('button', { name: '出处 1：《官方评分标准 · 试卷二·标准 C》第 60–61 页' });
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveText('出处 1');
+    await trigger.click();
+    await expect(page.getByRole('dialog', { name: '官方评分标准 · 试卷二·标准 C' })).toBeVisible();
+    await expect(page.locator('.citation-dialog')).toContainText('重点和组织');
+    await page.getByRole('button', { name: '关闭出处' }).click();
+    await expect(trigger).toBeFocused();
   } finally {
     await deleteStudent(student.id);
   }

@@ -10,8 +10,12 @@ describe('用户可见中文错误', () => {
     expect(message).not.toContain('timed out');
   });
 
-  it('网络错误引导检查连接', () => {
-    const message = toUserErrorMessage(new TypeError('fetch failed'), 'task');
+  it.each([
+    'fetch failed',
+    'Failed to fetch',
+    'NetworkError when attempting to fetch a resource.',
+  ])('网络错误引导检查连接：%s', (browserMessage) => {
+    const message = toUserErrorMessage(new TypeError(browserMessage), 'task');
     expect(message).toContain('网络');
     expect(message).toContain('重试');
     expect(message).not.toContain('fetch');

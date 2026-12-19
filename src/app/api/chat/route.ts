@@ -2,10 +2,13 @@ import { z } from 'zod';
 import { parseJsonBody, PayloadTooLargeError } from '@/lib/api-security';
 import { requireUser, UnauthorizedError } from '@/lib/auth';
 import { generateChatIntent } from '@/lib/ai';
-import { confirmationIntent, coordinateChat, isCapabilityIntroRequest } from '@/lib/chat/coordinator';
+import { confirmationIntent, coordinateChat, carryGradingSlotsFromHistory, isCapabilityIntroRequest } from '@/lib/chat/coordinator';
 import { buildChatIntentPrompt } from '@/lib/chat/prompt';
-import { chatRequestSchema } from '@/lib/chat/schema';
-import { findConversationIdByClientRequest, findReplay, getOrCreateConversation, loadRecentMessages, saveChatTurn, ConversationNotFoundError } from '@/lib/chat/service';
+import { chatRequestSchema, storedReflectionRequestSchema, type ChatDecision, type ChatRequest, type ReportReflectionTarget } from '@/lib/chat/schema';
+import { findConversationIdByClientRequest, findReplay, getOrCreateConversation, loadRecentAttachments, loadRecentMessages, saveChatTurn, ConversationNotFoundError, type StoredMessage } from '@/lib/chat/service';
+import { getOwnedReportDetail } from '@/lib/grading/report-detail';
+import { buildWorkspaceResponse } from '@/lib/grading/report-workspace';
+import { ReportAccessError, requireReportAccess } from '@/lib/entitlements/service';
 import { tryListMemories } from '@/lib/memory/service';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { serverErrorMetadata } from '@/lib/ui-errors';
@@ -23,6 +26,152 @@ export const maxDuration = 300;
 
 class ReservationInProgressError extends Error {}
 
+class ReflectionRequestError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+    this.name = 'ReflectionRequestError';
+  }
+}
+
+function assertReflectionReplay(body: ChatRequest, userMessage: StoredMessage, reportId: string): void {
+  const stored = storedReflectionRequestSchema.safeParse(userMessage.structuredContent);
+  if (!stored.success
+    || userMessage.content !== body.content
+    || stored.data.contextObject.id !== reportId
+    || stored.data.reflection.responseIndex !== body.reflection?.responseIndex
+    || (stored.data.reflection.anchorId ?? null) !== (body.reflection?.anchorId ?? null)) {
+    throw new ReflectionRequestError(409, 'client_request_conflict', '相同请求标识已用于不同的反思请求');
+  }
+}
+
+async function executeReportReflection(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  userId: string,
+  body: ChatRequest,
+  emit: ChatEventSink,
+): Promise<Response> {
+  if (!body.reflection || body.contextObject?.type !== 'report' || !body.clientRequestId) {
+    throw new ReflectionRequestError(400, 'invalid_reflection', '反思请求不完整');
+  }
+  const reflection = body.reflection;
+  const contextObject = body.contextObject;
+  const clientRequestId = body.clientRequestId;
+  const reportId = contextObject.id;
+
+  // 即使客户端带了 conversationId，也先按用户 + request id 恢复原会话。
+  const recoveredConversationId = await findConversationIdByClientRequest(admin, userId, clientRequestId);
+  if (recoveredConversationId && body.conversationId && recoveredConversationId !== body.conversationId) {
+    throw new ReflectionRequestError(409, 'client_request_conflict', '请求标识已绑定另一会话');
+  }
+  if (recoveredConversationId) {
+    const replay = await findReplay(admin, recoveredConversationId, clientRequestId);
+    if (replay) {
+      assertReflectionReplay(body, replay.userMessage, reportId);
+      return Response.json({
+        conversationId: recoveredConversationId,
+        userMessageId: replay.userMessage.id,
+        assistantMessageId: replay.assistantMessage.id,
+        replayed: true,
+        decision: replay.assistantMessage.structuredContent ?? null,
+        message: replay.assistantMessage.content,
+        warning: null,
+      });
+    }
+    // 没有完整答复时不属于重放：仍须重新授权并验证当前报告。
+  }
+
+  // 报告授权与所有语义校验必须先于会话和消息写入。
+  await requireReportAccess(userId, reportId, admin);
+  const detail = await getOwnedReportDetail(admin, userId, reportId);
+  if (!detail) throw new ReflectionRequestError(404, 'report_not_found', '报告不存在或无权访问');
+  if (detail.status !== 'complete' || !detail.report || !detail.gradingInput) {
+    throw new ReflectionRequestError(400, 'report_not_ready', '报告完成后才能开始反思');
+  }
+  if (detail.gradingInput.assessmentType !== 'paper1' || detail.report.assessmentType !== 'paper1') {
+    throw new ReflectionRequestError(400, 'not_paper1', '只有 Paper 1 报告支持应答反思');
+  }
+  const inputResponse = detail.gradingInput.responses[reflection.responseIndex];
+  const reportResponse = detail.report.responses.find((response) => response.responseIndex === reflection.responseIndex);
+  if (!inputResponse || !reportResponse) {
+    throw new ReflectionRequestError(404, 'response_not_found', '报告应答不存在');
+  }
+  const workspace = buildWorkspaceResponse(detail.report, detail.gradingInput, reflection.responseIndex);
+  const anchor = reflection.anchorId === undefined
+    ? null
+    : [...workspace.evidence, ...workspace.suggestions].find((item) => item.id === reflection.anchorId) ?? null;
+  if (reflection.anchorId !== undefined && !anchor) {
+    throw new ReflectionRequestError(404, 'anchor_not_found', '报告锚点不存在');
+  }
+  const reflectionTarget: ReportReflectionTarget = {
+    reportId,
+    responseIndex: reflection.responseIndex,
+    anchorId: anchor?.id ?? null,
+  };
+
+  const conversation = await getOrCreateConversation(
+    admin, userId, recoveredConversationId ?? body.conversationId, body.content, contextObject,
+  );
+  if (conversation.context.currentObject?.type !== 'report' || conversation.context.currentObject.id !== reportId) {
+    throw new ReflectionRequestError(409, 'conversation_context_conflict', '反思请求与当前会话的报告上下文不一致');
+  }
+  if (recoveredConversationId) {
+    throw new ReflectionRequestError(409, 'client_request_conflict', '相同请求尚未形成可重放的完整答复');
+  }
+
+  await emit({ type: 'status', stage: 'understanding', state: 'started' });
+  await emit({ type: 'status', stage: 'understanding', state: 'completed' });
+  const result = await answerQuestion({
+    userId,
+    conversationId: conversation.id,
+    question: body.content,
+    clientRequestId,
+    reportReflectionContext: {
+      sourceText: inputResponse.sourceText,
+      guidingQuestion: inputResponse.guidingQuestion,
+      content: inputResponse.content,
+      ...(anchor?.kind === 'evidence' ? { criterion: anchor.criterion } : {}),
+      ...(anchor?.kind === 'suggestion' ? { suggestion: anchor.suggestion } : {}),
+    },
+  }, {
+    retrieve: retrieveKnowledge,
+    fetchRubricChunks,
+    generate: generateQaCandidate,
+    save: async (saveInput) => ({ conversationId: saveInput.conversationId ?? '', messageId: '' }),
+  }, {
+    onStage: async (stage, state) => {
+      await emit({ type: 'status', stage, state });
+    },
+  });
+  const decision: ChatDecision = {
+    kind: 'reply',
+    message: result.kind === 'refusal'
+      ? result.message
+      : result.claims.map((claim) => claim.text).join('\n\n'),
+    context: conversation.context,
+    structured: {
+      qa: { kind: result.kind, thinking: result.thinking ?? [], claims: result.claims },
+    },
+  };
+  const saved = await saveChatTurn(admin, {
+    userId,
+    conversationId: conversation.id,
+    content: body.content,
+    clientRequestId,
+    attachments: [],
+    decision,
+    reflection: reflectionTarget,
+  });
+  return Response.json({
+    conversationId: conversation.id,
+    userMessageId: saved.userMessageId,
+    assistantMessageId: saved.assistantMessageId,
+    replayed: saved.replayed,
+    decision: { ...decision, reflection: { ...reflectionTarget, userMessageId: saved.userMessageId } },
+    message: decision.message,
+    warning: null,
+  });
+}
+
 async function executeChatRequest(request: Request, emit: ChatEventSink): Promise<Response> {
   const admin = createSupabaseAdminClient();
   let reservation: FreeQaReservation | null = null;
@@ -30,6 +179,8 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
     const user = await requireUser();
     const raw = await parseJsonBody(request);
     const body = chatRequestSchema.parse(raw);
+    // 显式 Paper 1 反思子模式：在通用意图识别、记忆与免费配额之前分流。
+    if (body.reflection) return await executeReportReflection(admin, user.id, body, emit);
     let conversationId = body.conversationId;
     if (!conversationId && body.clientRequestId) {
       conversationId = (await findConversationIdByClientRequest(admin, user.id, body.clientRequestId)) ?? undefined;
@@ -54,6 +205,10 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
 
     const memories = await tryListMemories(user.id);
     const recentMessages = await loadRecentMessages(admin, conversation.id);
+    // 本轮没有新附件时，带上本会话最近附件的 OCR 文本，供意图识别与批改使用。
+    const attachments = body.attachments?.length
+      ? body.attachments
+      : await loadRecentAttachments(admin, conversation.id);
     await emit({ type: 'status', stage: 'understanding', state: 'started' });
     const hasPending = Boolean(conversation.context.pendingConfirmation || conversation.context.pendingScope);
     let candidate: unknown = { demands: [] };
@@ -63,7 +218,7 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
       try {
         candidate = await generateChatIntent(buildChatIntentPrompt({
           message: body.content,
-          attachments: body.attachments ?? [],
+          attachments,
           memories: memories.memories,
           recentMessages,
           currentObject: conversation.context.currentObject,
@@ -74,6 +229,7 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
       }
     }
     await emit({ type: 'status', stage: 'understanding', state: 'completed' });
+    candidate = carryGradingSlotsFromHistory(candidate, await loadRecentMessages(admin, conversation.id, 30));
 
     const decision = await coordinateChat({
       userId: user.id,
@@ -81,7 +237,7 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
       candidate,
       context: conversation.context,
       conversationId: conversation.id,
-      attachments: body.attachments ?? [],
+      attachments,
       clientRequestId: body.clientRequestId,
       confirmation: body.confirmation,
       memories: memories.memories,
@@ -187,6 +343,13 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
         status: error.status,
         headers: error.retryAfterSeconds ? { 'Retry-After': String(error.retryAfterSeconds) } : undefined,
       });
+    }
+    if (error instanceof ReportAccessError) {
+      if (error.code === 'not_found') return Response.json({ error: '报告不存在或无权访问' }, { status: 404 });
+      return Response.json({ error: '这份报告还未解锁。购买单篇报告或套餐后即可查看完整批改。', code: 'payment_required' }, { status: 402 });
+    }
+    if (error instanceof ReflectionRequestError) {
+      return Response.json({ error: error.message, code: error.code }, { status: error.status });
     }
     if (error instanceof UnauthorizedError) return Response.json({ error: '请先登录' }, { status: 401 });
     if (error instanceof PayloadTooLargeError) return Response.json({ error: '消息过大，请删减后重试' }, { status: 413 });

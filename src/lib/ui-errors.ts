@@ -21,7 +21,7 @@ export function toUserErrorMessage(error: unknown, context: UserErrorContext = '
   if (name === 'AbortError' || name === 'TimeoutError' || /timed? ?out|timeout|deadline exceeded/i.test(message)) {
     return '评分超时，系统会尝试自动重试；若多次失败请稍后再试，原文已保存。';
   }
-  if (/fetch failed|network|ECONNREFUSED|ENOTFOUND|连接|网络/i.test(message)) {
+  if (/fetch failed|failed to fetch|network|ECONNREFUSED|ENOTFOUND|连接|网络/i.test(message)) {
     return '网络连接暂时不稳定，请检查网络后重试；已保存的内容不受影响。';
   }
   if ((status !== null && status >= 500) || /upstream|model|供应商|模型/i.test(message)) {

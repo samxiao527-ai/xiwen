@@ -32,7 +32,7 @@ test.describe('Kimi 风格聊天界面', () => {
 
     const headerStyle = await computed(page, '.site-header', ['height', 'background-color', 'border-bottom-color', 'box-shadow']);
     expect(headerStyle.height).toBe('56px');
-    expect(headerStyle['background-color']).toBe('rgb(255, 255, 255)');
+    expect(headerStyle['background-color']).toBe('rgb(248, 250, 252)');
     expect(headerStyle['border-bottom-color']).toBe('rgb(226, 232, 240)');
     expect(headerStyle['box-shadow']).toBe('none');
 
@@ -114,7 +114,7 @@ test.describe('Kimi 风格聊天界面', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           conversationId: '11111111-2222-3333-4444-555555555555',
-          assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+          assistantMessageId: crypto.randomUUID(),
           message: '收到。',
           warning: '记忆服务暂时不可用，本次回复不受影响。',
           decision: { kind: 'reply', message: '收到。', context: { currentObject: null, pendingConfirmation: null, pendingScope: null } },

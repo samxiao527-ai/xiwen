@@ -14,6 +14,7 @@ interface AnchorBase {
   responseIndex: number;
   itemIndex: number;
   target: AnchorTarget | null;
+  sourceTarget: AnchorTarget | null;
 }
 
 export interface EvidenceAnchor extends AnchorBase {
@@ -38,6 +39,7 @@ export interface WorkspaceParagraph {
 export interface WorkspaceResponse {
   response: GradingReport['responses'][number];
   paragraphs: WorkspaceParagraph[];
+  sourceParagraphs: WorkspaceParagraph[];
   evidence: EvidenceAnchor[];
   suggestions: SuggestionAnchor[];
 }
@@ -48,8 +50,12 @@ export function getResponseContent(input: GradingInput | null, responseIndex: nu
   return responseIndex === 0 ? input.content : null;
 }
 
-function evidenceTarget(paragraphs: WorkspaceParagraph[], criterion: CriterionReport): AnchorTarget | null {
-  const { paragraph, excerpt } = criterion.essayEvidence;
+function evidenceTarget(
+  paragraphs: WorkspaceParagraph[],
+  evidence: { paragraph: number; excerpt: string } | undefined,
+): AnchorTarget | null {
+  if (!evidence) return null;
+  const { paragraph, excerpt } = evidence;
   const text = paragraphs[paragraph - 1]?.text;
   if (text === undefined) return null;
   const start = excerpt ? text.indexOf(excerpt) : -1;
@@ -77,7 +83,15 @@ export function buildWorkspaceResponse(
   if (!response) throw new RangeError(`报告应答 ${responseIndex} 不存在`);
 
   const content = getResponseContent(input, responseIndex);
+  const sourceContent = input?.assessmentType === 'paper1'
+    ? input.responses[responseIndex]?.sourceText ?? null
+    : null;
   const paragraphs: WorkspaceParagraph[] = splitEssayParagraphs(content ?? '').map((text, index) => ({
+    number: index + 1,
+    text,
+    anchors: [],
+  }));
+  const sourceParagraphs: WorkspaceParagraph[] = splitEssayParagraphs(sourceContent ?? '').map((text, index) => ({
     number: index + 1,
     text,
     anchors: [],
@@ -89,7 +103,8 @@ export function buildWorkspaceResponse(
     responseIndex,
     itemIndex,
     criterion,
-    target: evidenceTarget(paragraphs, criterion),
+    target: evidenceTarget(paragraphs, criterion.essayEvidence),
+    sourceTarget: evidenceTarget(sourceParagraphs, criterion.sourceEvidence),
   })).sort((first, second) => (
     first.criterion.essayEvidence.paragraph - second.criterion.essayEvidence.paragraph
     || first.itemIndex - second.itemIndex
@@ -99,9 +114,11 @@ export function buildWorkspaceResponse(
     .map((suggestion, itemIndex) => ({ suggestion, itemIndex }))
     .filter(({ suggestion }) => suggestion.responseIndex === responseIndex)
     .map(({ suggestion, itemIndex }, displayIndex): SuggestionAnchor => {
-      const target = paragraphs[suggestion.paragraph - 1]
-        ? { paragraph: suggestion.paragraph, start: null, end: null }
-        : null;
+      const target = suggestion.essayEvidence
+        ? evidenceTarget(paragraphs, suggestion.essayEvidence)
+        : paragraphs[suggestion.paragraph - 1]
+          ? { paragraph: suggestion.paragraph, start: null, end: null }
+          : null;
       return {
         id: `suggestion:${responseIndex}:${itemIndex}`,
         kind: 'suggestion',
@@ -110,13 +127,15 @@ export function buildWorkspaceResponse(
         displayIndex,
         suggestion,
         target,
+        sourceTarget: evidenceTarget(sourceParagraphs, suggestion.sourceEvidence),
       };
     });
 
   for (const anchor of [...evidence, ...suggestions]) {
     if (anchor.target) paragraphs[anchor.target.paragraph - 1].anchors.push(anchor);
+    if (anchor.sourceTarget) sourceParagraphs[anchor.sourceTarget.paragraph - 1].anchors.push(anchor);
   }
-  for (const paragraph of paragraphs) paragraph.anchors.sort(compareAnchors);
+  for (const paragraph of [...paragraphs, ...sourceParagraphs]) paragraph.anchors.sort(compareAnchors);
 
-  return { response, paragraphs, evidence, suggestions };
+  return { response, paragraphs, sourceParagraphs, evidence, suggestions };
 }

@@ -73,7 +73,7 @@ function chatJson(message: string, decision: Record<string, unknown>) {
   return {
     conversationId: '11111111-2222-3333-4444-555555555555',
     userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001',
-    assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+    assistantMessageId: crypto.randomUUID(),
     replayed: false,
     warning: null,
     message,

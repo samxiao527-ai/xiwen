@@ -1,6 +1,14 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ChatAttachmentInput, ChatContext, ChatDecision } from './schema';
+import { requireReportAccess } from '@/lib/entitlements/service';
+import {
+  reportReflectionMessageSchema,
+  storedReflectionRequestSchema,
+  type ChatAttachmentInput,
+  type ChatContext,
+  type ChatDecision,
+  type ReportReflectionTarget,
+} from './schema';
 
 export class ConversationNotFoundError extends Error {
   constructor() {
@@ -121,6 +129,28 @@ export async function loadRecentMessages(
   return ((data ?? []) as Array<{ role: string; content: string }>).reverse();
 }
 
+// 附件 OCR 文本只随当次请求传入；加载本会话最近的附件文本，
+// 让“SL P1”“能多少分”这类后续轮次仍能拿到作文内容。
+export async function loadRecentAttachments(
+  admin: SupabaseClient,
+  conversationId: string,
+  limit = 4,
+): Promise<Array<{ filename: string; mimeType: string; sizeBytes: number; text?: string }>> {
+  const { data, error } = await admin.from('attachments')
+    .select('filename,mime_type,size_bytes,extracted_text')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return ((data ?? []) as Array<{ filename: string; mime_type: string; size_bytes: number; extracted_text: string | null }>)
+    .reverse()
+    .map((row) => ({
+      filename: row.filename,
+      mimeType: row.mime_type,
+      sizeBytes: row.size_bytes,
+      text: row.extracted_text ?? undefined,
+    }));
+}
+
 async function findAssistantReply(
   admin: SupabaseClient,
   conversationId: string,
@@ -130,6 +160,19 @@ async function findAssistantReply(
     .select('*').eq('conversation_id', conversationId).eq('role', 'assistant')
     .gte('created_at', after)
     .order('created_at', { ascending: true }).limit(1).maybeSingle();
+  if (error) throw error;
+  return data ? mapMessage(data as Record<string, unknown>) : null;
+}
+
+async function findReflectionAssistantReply(
+  admin: SupabaseClient,
+  conversationId: string,
+  userMessageId: string,
+): Promise<StoredMessage | null> {
+  const { data, error } = await admin.from('messages')
+    .select('*').eq('conversation_id', conversationId).eq('role', 'assistant')
+    .filter('structured_content->reflection->>userMessageId', 'eq', userMessageId)
+    .limit(1).maybeSingle();
   if (error) throw error;
   return data ? mapMessage(data as Record<string, unknown>) : null;
 }
@@ -161,8 +204,21 @@ export async function findReplay(
   if (error) throw error;
   if (!data) return null;
   const userMessage = mapMessage(data as Record<string, unknown>);
-  const assistantMessage = await findAssistantReply(admin, conversationId, userMessage.createdAt);
+  const storedReflection = storedReflectionRequestSchema.safeParse(userMessage.structuredContent);
+  const assistantMessage = storedReflection.success
+    ? await findReflectionAssistantReply(admin, conversationId, userMessage.id)
+    : await findAssistantReply(admin, conversationId, userMessage.createdAt);
   if (!assistantMessage) return null;
+  if (storedReflection.success) {
+    const metadata = reportReflectionMessageSchema.safeParse(
+      (assistantMessage.structuredContent as { reflection?: unknown } | null)?.reflection,
+    );
+    if (!metadata.success
+      || metadata.data.reportId !== storedReflection.data.contextObject.id
+      || metadata.data.responseIndex !== storedReflection.data.reflection.responseIndex
+      || metadata.data.anchorId !== (storedReflection.data.reflection.anchorId ?? null)
+      || metadata.data.userMessageId !== userMessage.id) return null;
+  }
   return { userMessage, assistantMessage };
 }
 
@@ -194,6 +250,7 @@ export async function saveChatTurn(
     clientRequestId?: string;
     attachments?: ChatAttachmentInput[];
     decision: ChatDecision;
+    reflection?: ReportReflectionTarget;
   },
 ): Promise<{ userMessageId: string; assistantMessageId: string; replayed: boolean }> {
   if (input.clientRequestId) {
@@ -210,6 +267,15 @@ export async function saveChatTurn(
     content: input.content,
     kind: 'question',
     client_request_id: input.clientRequestId ?? null,
+    ...(input.reflection ? {
+      structured_content: {
+        contextObject: { type: 'report', id: input.reflection.reportId },
+        reflection: {
+          responseIndex: input.reflection.responseIndex,
+          ...(input.reflection.anchorId === null ? {} : { anchorId: input.reflection.anchorId }),
+        },
+      },
+    } : {}),
   }).select('id').single();
   if (userError) throw userError;
 
@@ -228,6 +294,7 @@ export async function saveChatTurn(
   }
 
   const structured = assistantPayload(input.decision);
+  const storedDecision = decisionPayload(input.decision);
   const { data: assistantMessage, error: assistantError } = await admin.from('messages').insert({
     conversation_id: input.conversationId,
     user_id: input.userId,
@@ -235,7 +302,10 @@ export async function saveChatTurn(
     content: input.decision.message,
     kind: assistantKind(input.decision),
     citations: structured.qa?.claims?.flatMap((claim) => claim.citations ?? []) ?? [],
-    structured_content: decisionPayload(input.decision),
+    structured_content: input.reflection ? {
+      ...storedDecision,
+      reflection: { ...input.reflection, userMessageId: userMessage.id as string },
+    } : storedDecision,
     paragraph_feedback: structured.qa?.paragraphFeedback ?? null,
   }).select('id').single();
   if (assistantError) throw assistantError;
@@ -295,4 +365,124 @@ export async function getConversationDetail(admin: SupabaseClient, userId: strin
       return attachments?.length ? { ...mapped, attachments } : mapped;
     }),
   };
+}
+
+
+export interface ReportReflectionTurn {
+  conversationId: string;
+  userMessageId: string;
+  assistantMessageId: string;
+  reportId: string;
+  responseIndex: number;
+  anchorId: string | null;
+  question: string;
+  answer: string;
+  createdAt: string;
+}
+
+const CONVERSATION_PAGE_SIZE = 500;
+const CONVERSATION_ID_BATCH_SIZE = 200;
+const ASSISTANT_PAGE_SIZE = 500;
+const USER_MESSAGE_ID_BATCH_SIZE = 200;
+
+// 调用方必须先完成报告授权。单报告与 Portfolio 共用同一套配对校验，
+// 所有查询稳定排序并按量分页/分批，避免 PostgREST max_rows 与超长 IN；不按报告逐条查询。
+export async function listReflectionTurnsForAuthorizedReports(
+  admin: SupabaseClient,
+  userId: string,
+  reportIds: Iterable<string>,
+): Promise<ReportReflectionTurn[]> {
+  const authorizedReportIds = new Set(reportIds);
+  if (authorizedReportIds.size === 0) return [];
+  const conversationIds: string[] = [];
+  for (let offset = 0; ; offset += CONVERSATION_PAGE_SIZE) {
+    const { data, error } = await admin.from('conversations')
+      .select('id').eq('user_id', userId)
+      .order('created_at', { ascending: true }).order('id', { ascending: true })
+      .range(offset, offset + CONVERSATION_PAGE_SIZE - 1);
+    if (error) throw error;
+    const rows = (data ?? []) as Array<{ id: string }>;
+    conversationIds.push(...rows.map((row) => row.id));
+    if (rows.length < CONVERSATION_PAGE_SIZE) break;
+  }
+  if (conversationIds.length === 0) return [];
+
+  const assistantRows: Array<Record<string, unknown>> = [];
+  for (let conversationOffset = 0; conversationOffset < conversationIds.length;
+    conversationOffset += CONVERSATION_ID_BATCH_SIZE) {
+    const conversationBatch = conversationIds.slice(
+      conversationOffset, conversationOffset + CONVERSATION_ID_BATCH_SIZE,
+    );
+    for (let offset = 0; ; offset += ASSISTANT_PAGE_SIZE) {
+      const { data, error } = await admin.from('messages')
+        .select('*').eq('user_id', userId).eq('role', 'assistant')
+        .in('conversation_id', conversationBatch)
+        .in('structured_content->reflection->>reportId', [...authorizedReportIds])
+        .order('created_at', { ascending: true }).order('id', { ascending: true })
+        .range(offset, offset + ASSISTANT_PAGE_SIZE - 1);
+      if (error) throw error;
+      const rows = ((data ?? []) as Array<Record<string, unknown>>);
+      assistantRows.push(...rows);
+      if (rows.length < ASSISTANT_PAGE_SIZE) break;
+    }
+  }
+  // 会话分批后恢复全局时间顺序；同一时刻用 UUID 确定次序。
+  assistantRows.sort((left, right) =>
+    Date.parse(left.created_at as string) - Date.parse(right.created_at as string)
+    || (left.id as string).localeCompare(right.id as string));
+  const candidates = assistantRows.flatMap((row) => {
+    const assistant = mapMessage(row);
+    const parsed = reportReflectionMessageSchema.safeParse(
+      (assistant.structuredContent as { reflection?: unknown } | null)?.reflection,
+    );
+    if (!parsed.success || !authorizedReportIds.has(parsed.data.reportId) || row.user_id !== userId) return [];
+    return [{ assistant, metadata: parsed.data, ownerId: row.user_id }];
+  });
+  if (candidates.length === 0) return [];
+
+  const userMessageIds = [...new Set(candidates.map((candidate) => candidate.metadata.userMessageId))];
+  const usersById = new Map<string, Record<string, unknown>>();
+  for (let offset = 0; offset < userMessageIds.length; offset += USER_MESSAGE_ID_BATCH_SIZE) {
+    const idBatch = userMessageIds.slice(offset, offset + USER_MESSAGE_ID_BATCH_SIZE);
+    const { data, error } = await admin.from('messages')
+      .select('*').in('id', idBatch).eq('user_id', userId).eq('role', 'user')
+      .order('id', { ascending: true });
+    if (error) throw error;
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      usersById.set(row.id as string, row);
+    }
+  }
+
+  return candidates.flatMap(({ assistant, metadata, ownerId }) => {
+    const userRow = usersById.get(metadata.userMessageId);
+    if (!userRow || userRow.user_id !== userId || userRow.user_id !== ownerId) return [];
+    const user = mapMessage(userRow);
+    if (user.role !== 'user' || user.conversationId !== assistant.conversationId) return [];
+    const storedRequest = storedReflectionRequestSchema.safeParse(user.structuredContent);
+    if (!storedRequest.success
+      || storedRequest.data.contextObject.id !== metadata.reportId
+      || storedRequest.data.reflection.responseIndex !== metadata.responseIndex
+      || (storedRequest.data.reflection.anchorId ?? null) !== metadata.anchorId) return [];
+    return [{
+      conversationId: assistant.conversationId,
+      userMessageId: user.id,
+      assistantMessageId: assistant.id,
+      reportId: metadata.reportId,
+      responseIndex: metadata.responseIndex,
+      anchorId: metadata.anchorId,
+      question: user.content,
+      answer: assistant.content,
+      createdAt: assistant.createdAt,
+    }];
+  });
+}
+
+export async function listReportReflectionTurns(
+  admin: SupabaseClient,
+  userId: string,
+  reportId: string,
+): Promise<ReportReflectionTurn[]> {
+  // 单报告入口保持每次鉴权；批量复用发生在闸门之后，不改变原访问语义。
+  await requireReportAccess(userId, reportId, admin);
+  return listReflectionTurnsForAuthorizedReports(admin, userId, [reportId]);
 }

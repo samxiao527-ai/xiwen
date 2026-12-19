@@ -2,14 +2,15 @@ import { redirect } from 'next/navigation';
 import { AuthPanel } from '@/components/auth-panel';
 import { getCurrentUser } from '@/lib/auth';
 import { AUTH_BYPASS_ERROR_PARAM } from '@/lib/auth-bypass';
+import { safeNext } from '@/lib/auth/auth-contract';
 import { getSupabasePublicEnvOrNull } from '@/lib/supabase/env';
 
 export const dynamic = 'force-dynamic';
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ auth?: string; next?: string }> }) {
   const [{ auth, next }, user] = await Promise.all([searchParams, getCurrentUser()]);
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/chat';
-  if (user) redirect(safeNext);
+  const destination = safeNext(next);
+  if (user) redirect(destination);
 
   const authMessage = auth === 'required'
     ? '请先登录，再继续查看个人报告或提问。'
@@ -23,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="login-page shell" id="content" tabIndex={-1}>
-      <AuthPanel authMessage={authMessage} next={safeNext} configured={getSupabasePublicEnvOrNull() !== null} />
+      <AuthPanel authMessage={authMessage} next={destination} configured={getSupabasePublicEnvOrNull() !== null} />
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadProjectEnv } from '../../scripts/env';
-import type { GradingReport } from '@/lib/grading/schema';
+import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 
 loadProjectEnv('.env.test');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -57,7 +57,11 @@ interface ChatResponse {
   conversationId: string;
   assistantMessageId: string;
   replayed: boolean;
-  decision?: { kind: string };
+  message: string;
+  decision?: {
+    kind: string;
+    structured?: { reportHandoff?: boolean; reportDraft?: GradingInput };
+  };
 }
 
 describe.skipIf(!enabled)('聊天响应丢失后的安全重放（真实 Supabase）', () => {
@@ -101,11 +105,15 @@ describe.skipIf(!enabled)('聊天响应丢失后的安全重放（真实 Supabas
   it('服务端已成功但响应丢失：原样重发命中原会话，不新增 revision/report/task', async () => {
     const requestId = `req-replay-${crypto.randomUUID()}`;
     const body = { content: '帮我批改这篇 Paper 2，SL。', clientRequestId: requestId };
-    generate.mockResolvedValue({ demands: [{ task: 'grade_essay', slots: gradingSlots('A') }] });
+    const slots = gradingSlots('A');
+    generate.mockResolvedValue({ demands: [{ task: 'grade_essay', slots }] });
 
     const first = await (await chatRoute(post('/api/chat', body))).json() as ChatResponse;
     expect(first.replayed).toBe(false);
-    expect(first.decision?.kind).toBe('task_created');
+    expect(first.decision?.kind).toBe('reply');
+    expect(first.message).toContain('详细报告');
+    expect(first.decision?.structured).toMatchObject({ reportHandoff: true });
+    expect(first.decision?.structured?.reportDraft).toEqual({ course: 'language_literature', ...slots });
 
     const snapshot = async () => {
       const [tasks, revisions, reports, essays, messages] = await Promise.all([
@@ -118,7 +126,7 @@ describe.skipIf(!enabled)('聊天响应丢失后的安全重放（真实 Supabas
       return [tasks.count, revisions.count, reports.count, essays.count, messages.count].join(',');
     };
     const before = await snapshot();
-    expect(before).not.toBe('0,0,0,0,0');
+    expect(before).toBe('0,0,0,0,2');
 
     // 响应在网络中丢失：客户端原样重发（仍未持有 conversationId，request id 复用）。
     generate.mockClear();
@@ -126,14 +134,12 @@ describe.skipIf(!enabled)('聊天响应丢失后的安全重放（真实 Supabas
     expect(second.replayed).toBe(true);
     expect(second.conversationId).toBe(first.conversationId);
     expect(second.assistantMessageId).toBe(first.assistantMessageId);
+    expect(second.decision?.kind).toBe('reply');
+    expect(second.decision?.structured).toEqual(first.decision?.structured);
+    expect(second.message).toBe(first.message);
     expect(generate).not.toHaveBeenCalled();
+    expect(grade).not.toHaveBeenCalled();
     expect(await snapshot()).toBe(before);
-
-    // 批改任务幂等键按用户 + request id 定位，会话变化不会使其失效。
-    const { data: taskRow } = await admin.from('tasks')
-      .select('idempotency_key,status').eq('user_id', userId).eq('kind', 'grading')
-      .order('created_at', { ascending: false }).limit(1).single();
-    expect(taskRow).toMatchObject({ idempotency_key: `chat-grade:${requestId}`, status: 'complete' });
   });
 
   it('重放查找按用户隔离：他人持有相同 request id 也不命中原会话', async () => {

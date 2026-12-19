@@ -13,10 +13,15 @@ const validAi = {
     criteria: ['A', 'B', 'C', 'D'].map((criterion) => ({
       criterion, score: 3, reason: '分析基本恰当，但证据与意义之间的联系仍不够深入。',
       strengths: ['能够识别主要文本特征'], citationIds: [`rubric-2021-paper1-${criterion}`],
+      sourceEvidence: { paragraph: 1, excerpt: '醒目的视觉符号' },
       essayEvidence: { paragraph: 1, excerpt: '文章首先分析广告的色彩选择' },
     })),
   }],
-  suggestions: [{ responseIndex: 0, paragraph: 1, problem: '证据解释停留在表层', action: '补充色彩选择如何改变受众理解。' }],
+  suggestions: [{
+    responseIndex: 0, paragraph: 1, problem: '证据解释停留在表层', action: '补充色彩选择如何改变受众理解。',
+    sourceEvidence: { paragraph: 1, excerpt: '醒目的视觉符号' },
+    essayEvidence: { paragraph: 1, excerpt: '文章首先分析广告的色彩选择' },
+  }],
   nextTime: '先写意义，再写手法名称。',
 };
 
@@ -44,8 +49,44 @@ describe('批改输入', () => {
 });
 
 describe('模型候选报告校验', () => {
-  it('接受结构完整的候选报告', () => {
-    expect(parseAiGrading(validAi, 'paper1', 'SL').responses).toHaveLength(1);
+  it('接受结构完整的候选报告并保留 Paper 1 双引证', () => {
+    const parsed = parseAiGrading(validAi, 'paper1', 'SL');
+    expect(parsed.responses).toHaveLength(1);
+    expect(parsed.responses[0].criteria[0].sourceEvidence).toEqual({ paragraph: 1, excerpt: '醒目的视觉符号' });
+    expect(parsed.suggestions[0].essayEvidence).toEqual({ paragraph: 1, excerpt: '文章首先分析广告的色彩选择' });
+  });
+
+  it('Paper 1 的每条 Criterion 都必须有原文引证和作文引证', () => {
+    const missingSource = structuredClone(validAi);
+    Reflect.deleteProperty(missingSource.responses[0].criteria[0], 'sourceEvidence');
+    expect(() => parseAiGrading(missingSource, 'paper1', 'SL')).toThrow('sourceEvidence');
+
+    const missingEssay = structuredClone(validAi);
+    Reflect.deleteProperty(missingEssay.responses[0].criteria[0], 'essayEvidence');
+    expect(() => parseAiGrading(missingEssay, 'paper1', 'SL')).toThrow('essayEvidence');
+  });
+
+  it('Paper 1 的每条建议都必须有双引证', () => {
+    const missingSource = structuredClone(validAi);
+    Reflect.deleteProperty(missingSource.suggestions[0], 'sourceEvidence');
+    expect(() => parseAiGrading(missingSource, 'paper1', 'SL')).toThrow('sourceEvidence');
+
+    const missingEssay = structuredClone(validAi);
+    Reflect.deleteProperty(missingEssay.suggestions[0], 'essayEvidence');
+    expect(() => parseAiGrading(missingEssay, 'paper1', 'SL')).toThrow('essayEvidence');
+  });
+
+  it('Paper 1 建议段号必须与作文引证段号一致', () => {
+    const invalid = structuredClone(validAi);
+    invalid.suggestions[0].paragraph = 2;
+    expect(() => parseAiGrading(invalid, 'paper1', 'SL')).toThrow('一致');
+  });
+
+  it('Paper 2 继续接受没有新增引证字段的旧候选结构', () => {
+    const legacy = structuredClone(validAi);
+    legacy.responses[0].criteria.forEach((criterion) => Reflect.deleteProperty(criterion, 'sourceEvidence'));
+    legacy.suggestions = legacy.suggestions.map(({ responseIndex, paragraph, problem, action }) => ({ responseIndex, paragraph, problem, action }));
+    expect(() => parseAiGrading(legacy, 'paper2', 'SL')).not.toThrow();
   });
 
   it('拒绝缺少 Criterion、越界分数和过多建议', () => {

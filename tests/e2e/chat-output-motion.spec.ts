@@ -39,7 +39,7 @@ test.describe('聊天输出动效', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           conversationId: '11111111-2222-3333-4444-555555555555',
-          assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+          assistantMessageId: crypto.randomUUID(),
           message: content,
           decision: { kind: 'reply', message: content, context: EMPTY_CONTEXT },
         }),
@@ -97,7 +97,7 @@ test.describe('聊天输出动效', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           conversationId: '11111111-2222-3333-4444-555555555555',
-          assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+          assistantMessageId: crypto.randomUUID(),
           message: '回复完成。',
           decision: { kind: 'reply', message: '回复完成。', context: EMPTY_CONTEXT },
         }),
@@ -122,7 +122,7 @@ test.describe('聊天输出动效', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           conversationId: '11111111-2222-3333-4444-555555555555',
-          assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+          assistantMessageId: crypto.randomUUID(),
           message: content,
           decision: { kind: 'reply', message: content, context: EMPTY_CONTEXT },
         }),

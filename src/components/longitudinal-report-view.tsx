@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { GradingReport } from '@/lib/grading/schema';
+import type { ReportComparison } from '@/lib/grading/report-detail';
 import type { Citation } from '@/lib/knowledge/types';
 import { criterionTitles } from '@/lib/grading/criteria';
 import { citationLabel } from '@/lib/knowledge/citations';
@@ -17,10 +18,11 @@ export interface LongitudinalReportViewProps {
   title: string;
   history: RevisionHistoryItem[];
   revisionId: string;
+  comparison?: ReportComparison | null;
   sample?: boolean;
 }
 
-export function LongitudinalReportView({ report, reportId, title, history, revisionId, sample = false }: LongitudinalReportViewProps) {
+export function LongitudinalReportView({ report, reportId, title, history, revisionId, comparison = null, sample = false }: LongitudinalReportViewProps) {
   const [citation, setCitation] = useState<Citation | null>(null);
 
   return (
@@ -28,7 +30,7 @@ export function LongitudinalReportView({ report, reportId, title, history, revis
       <Link className="report-back no-print" href="/reports/new"><ArrowLeft size={16} aria-hidden="true" />返回详细报告</Link>
       <div className="report-hero">
         <div>
-          <p className="eyebrow">{report.assessmentType === 'paper1' ? 'Paper 1 文本分析' : 'Paper 2 比较论文'} · {report.level} · 2021 锁定考纲</p>
+          <p className="eyebrow">{report.assessmentType === 'paper1' ? 'Paper 1 文本分析' : 'Paper 2 比较论文'} · {report.level} · 2021 版评分细则 · AI 非官方评估</p>
           <h1>{report.totalScore} / {report.maxScore}</h1>
           <p className="report-title">{title}</p>
         </div>
@@ -93,7 +95,7 @@ export function LongitudinalReportView({ report, reportId, title, history, revis
         </ol>
       </section>
 
-      {sample ? null : <RevisionHistory reportId={reportId} totalScore={report.totalScore} history={history} />}
+      {sample ? null : <RevisionHistory reportId={reportId} totalScore={report.totalScore} history={history} previousReportId={comparison?.previousReportId} />}
       <CitationDrawer citation={citation} onClose={() => setCitation(null)} />
     </>
   );

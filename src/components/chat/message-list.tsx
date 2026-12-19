@@ -5,6 +5,9 @@ import { ArrowDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Citation } from '@/lib/knowledge/types';
 import type { GradingInput } from '@/lib/grading/schema';
+import { writeReportHandoff } from '@/lib/report-handoff';
+import { citationLabel } from '@/lib/knowledge/citations';
+import { CitationDrawer } from '@/components/citation-drawer';
 
 import type { ParagraphFeedback as ParagraphFeedbackData } from '@/lib/qa/schema';
 import { ParagraphFeedback } from '@/components/paragraph-feedback';
@@ -149,6 +152,7 @@ function ReportLinkCard({ reportId, title }: { reportId: string; title?: string 
 }
 
 export function MessageList({
+  currentUserId,
   messages,
   pending = false,
   pendingStages = [],
@@ -157,6 +161,7 @@ export function MessageList({
   onRetry,
   onSendText,
 }: {
+  currentUserId: string;
   messages: ChatMessage[];
   pending?: boolean;
   pendingStages?: ChatPendingStage[];
@@ -169,6 +174,8 @@ export function MessageList({
   const shouldAutoScrollRef = useRef(true);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const citationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastSeenCountRef = useRef(0);
   const prevMessageCountRef = useRef(messages.length);
 
@@ -235,6 +242,16 @@ export function MessageList({
 
 
 
+  function openCitation(citation: Citation, trigger: HTMLButtonElement) {
+    citationTriggerRef.current = trigger;
+    setSelectedCitation(citation);
+  }
+
+  function closeCitation() {
+    setSelectedCitation(null);
+    citationTriggerRef.current?.focus({ preventScroll: true });
+  }
+
   function scrollToBottom() {
     const el = scrollRef.current;
     if (!el) return;
@@ -270,11 +287,13 @@ export function MessageList({
           return (
             <MessageItem
               key={message.id}
+              currentUserId={currentUserId}
               message={message}
               animateEntry={Boolean(message.shouldAnimate)}
               useTypewriter={isLatestAssistant && Boolean(message.shouldAnimate)}
               thinkingExpanded={isLatestAssistant}
               onSendText={onSendText}
+              onCitation={openCitation}
             />
           );
         })}
@@ -300,22 +319,27 @@ export function MessageList({
           {unreadCount > 0 ? <span className="scroll-to-bottom-badge" aria-hidden="true">{unreadCount}</span> : null}
         </button>
       ) : null}
+      <CitationDrawer citation={selectedCitation} onClose={closeCitation} />
     </div>
   );
 }
 
 function MessageItem({
+  currentUserId,
   message,
   animateEntry,
   useTypewriter: enableTypewriter,
   thinkingExpanded,
   onSendText,
+  onCitation,
 }: {
+  currentUserId: string;
   message: ChatMessage;
   animateEntry: boolean;
   useTypewriter: boolean;
   thinkingExpanded: boolean;
   onSendText: (text: string) => void;
+  onCitation: (citation: Citation, trigger: HTMLButtonElement) => void;
 }) {
   const { ref, entered } = useMessageEntry(animateEntry);
   const thinking = message.thinking ?? message.structured?.qa?.thinking ?? [];
@@ -339,7 +363,7 @@ function MessageItem({
       {message.structured?.reportHandoff ? (
         <p className="report-link-card"><Link className="button button-primary" href="/reports/new" onClick={() => {
         if (message.structured?.reportDraft) {
-          try { sessionStorage.setItem('xiwen:report-handoff', JSON.stringify(message.structured.reportDraft)); } catch { /* 存储不可用时仍可手动填写。 */ }
+          writeReportHandoff(sessionStorage, currentUserId, message.structured.reportDraft);
         }
       }}>前往详细报告</Link></p>
       ) : null}
@@ -397,6 +421,20 @@ function MessageItem({
         </div>
       ) : null}
       {message.paragraphFeedback ? <ParagraphFeedback feedback={message.paragraphFeedback} /> : null}
+      {message.citations.length ? (
+        <div className="citation-links message-citations">
+          {message.citations.map((citation, citationIndex) => (
+            <button
+              type="button"
+              key={`${citation.chunkId}-${citationIndex}`}
+              aria-label={citationLabel(citation).replace('出处', `出处 ${citationIndex + 1}`)}
+              onClick={(event) => onCitation(citation, event.currentTarget)}
+            >
+              出处 {citationIndex + 1}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="assistant-meta">
         {message.createdAt ? <time dateTime={message.createdAt}>{formatAssistantDate(message.createdAt)}</time> : null}
         <span>IB 中文 A</span>

@@ -108,7 +108,7 @@ async function runIdempotentGrading(
   }
   if (task.status === 'cancelled') {
     await syncGradingTaskCredit(userId, idempotencyKey, task);
-    return Response.json({ error: '任务已取消，请更换幂等键重新提交' }, { status: 409 });
+    return Response.json({ error: '任务已取消，请更换幂等键重新提交', code: 'task_cancelled' }, { status: 409 });
   }
   if (task.status === 'failed') task = await retryTask(task.id, userId);
   for (let guard = 0; guard < MAX_TASK_UNITS_PER_REQUEST && (task.status === 'pending' || task.status === 'running'); guard += 1) {

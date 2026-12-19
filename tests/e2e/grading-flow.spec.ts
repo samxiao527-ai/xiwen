@@ -29,7 +29,7 @@ test('学生切换卷别与级别、上传作文并立即看到真实任务阶�
           status: 200, contentType: 'application/json',
           body: JSON.stringify({
             conversationId: '11111111-2222-3333-4444-555555555555',
-            userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001', assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+            userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001', assistantMessageId: crypto.randomUUID(),
             replayed: false, warning: null,
             message: '还需要补齐：\n- HL Paper 1 必须提供两篇应答，请补充第二篇。',
             decision: { kind: 'clarification', context: EMPTY_CONTEXT, missing: ['HL Paper 1 必须提供两篇应答，请补充第二篇。'] },
@@ -40,7 +40,7 @@ test('学生切换卷别与级别、上传作文并立即看到真实任务阶�
         status: 200, contentType: 'application/json',
         body: JSON.stringify({
           conversationId: '11111111-2222-3333-4444-555555555555',
-          userMessageId: 'aaaaaaaa-0000-0000-0000-000000000003', assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000004',
+          userMessageId: 'aaaaaaaa-0000-0000-0000-000000000003', assistantMessageId: crypto.randomUUID(),
           replayed: false, warning: null,
           message: '已收到作文，正在检索资料并逐条评分。',
           decision: { kind: 'task_created', context: EMPTY_CONTEXT, task: taskFixture(), essayId: fixture.essayId },

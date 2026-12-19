@@ -34,7 +34,7 @@ export default async function NewReportPage({ searchParams }: { searchParams: Pr
           <h1>{revise ? '修改并生成新一版报告' : '生成详细报告'}</h1>
           <p>{revise ? '修改正文后重新批改，原稿和原报告都会保留。' : '提交完整作文，获得总评、逐段批注和可执行的修改建议。'}</p>
         </header>
-        <EssayComposer initialInput={initialInput} initialEssayId={initialEssayId} />
+        <EssayComposer currentUserId={user.id} initialInput={initialInput} initialEssayId={initialEssayId} />
       </div>
       <ReportHistory reports={reports} />
     </main>

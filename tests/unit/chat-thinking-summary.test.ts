@@ -12,7 +12,7 @@ function renderMessage(message: ChatMessage) {
 }
 
 describe('答疑思考摘要与资料隐藏', () => {
-  it('在回答上方展示模型摘要，但不展示任何参考资料界面', () => {
+  it('展示模型摘要和紧凑出处入口，完整资料仅保留在按需弹层中', () => {
     const html = renderMessage({
       id: 'a1', role: 'assistant', content: '先明确中心论点，再组织段落证据。',
       thinking: ['先确定论证重点', '再安排原文证据与修改顺序'],
@@ -27,7 +27,10 @@ describe('答疑思考摘要与资料隐藏', () => {
     expect(html.indexOf('思考摘要')).toBeLessThan(html.indexOf('先明确中心论点'));
     expect(html).not.toContain('参考资料');
     expect(html).not.toContain('reference-chip');
-    expect(html).not.toContain('官方指南');
+    expect(html).not.toContain('>官方指南<');
+    expect(html).toContain('aria-label="出处 1：《官方指南》第 60–61 页"');
+    expect(html).toContain('>出处 1</button>');
+    expect(html.match(/class="citation-dialog"/g)).toHaveLength(1);
   });
 
   it('可从历史结构化内容读取摘要，空摘要时不渲染区域', () => {

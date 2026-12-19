@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
   attemptAuthBypass: vi.fn(async (): Promise<{ id: string; email: string } | null> => null),
-  isAuthBypassHost: vi.fn((_host: string | null | undefined) => false),
+  isAuthBypassHost: vi.fn(() => false),
   getCurrentUser: vi.fn(async () => null as unknown),
   headerHost: '127.0.0.1:3000' as string | null,
 }));
@@ -42,10 +42,10 @@ import { AUTH_BYPASS_ERROR_PARAM } from '@/lib/auth-bypass';
 
 const BYPASS_USER = { id: 'bypass-user-id', email: 'dev-bypass@localhost' };
 
-function makeRequest(path: string, host = '127.0.0.1:3000'): NextRequest {
+function makeRequest(path: string, host = '127.0.0.1:3000', nextOrigin?: string): NextRequest {
   return {
     headers: { get: (name: string) => (name.toLowerCase() === 'host' ? host : null) },
-    nextUrl: new URL(`http://${host}${path}`),
+    nextUrl: new URL(`${nextOrigin ?? `http://${host}`}${path}`),
   } as unknown as NextRequest;
 }
 
@@ -83,11 +83,17 @@ afterEach(() => {
 });
 
 describe('/auth/dev-bypass 路由', () => {
-  it('成功重定向固定以 request.nextUrl.origin 为准，忽略 NEXT_PUBLIC_SITE_URL', async () => {
+  it('成功重定向回到持有会话 cookie 的 Host，忽略 NEXT_PUBLIC_SITE_URL', async () => {
     process.env.NEXT_PUBLIC_SITE_URL = 'https://production.example.com';
     mocks.attemptAuthBypass.mockResolvedValue(BYPASS_USER);
     const response = await GET(makeRequest('/auth/dev-bypass'));
     expect(locationOf(response)).toBe('http://127.0.0.1:3000/chat');
+  });
+
+  it('nextUrl 与实际 Host 不同步时仍回跳持有会话 cookie 的 Host', async () => {
+    mocks.attemptAuthBypass.mockResolvedValue(BYPASS_USER);
+    const response = await GET(makeRequest('/auth/dev-bypass?next=/reports/new', '127.0.0.1:3000', 'http://localhost:3000'));
+    expect(locationOf(response)).toBe('http://127.0.0.1:3000/reports/new');
   });
 
   it('失败重定向同样不跳到配置的站点地址', async () => {
@@ -110,7 +116,7 @@ describe('/auth/dev-bypass 路由', () => {
     expect(locationOf(response)).toBe('http://127.0.0.1:3000/reports/abc');
   });
 
-  it.each(['//evil.com', 'https://evil.com'])('非法 next=%s 清洗为 /chat', async (next) => {
+  it.each(['//evil.com', 'https://evil.com', '/\\evil.com', '/\n.evil.com', '/\u0000.evil.com'])('非法 next=%s 清洗为 /chat', async (next) => {
     mocks.attemptAuthBypass.mockResolvedValue(BYPASS_USER);
     const response = await GET(makeRequest(`/auth/dev-bypass?next=${encodeURIComponent(next)}`));
     expect(locationOf(response)).toBe('http://127.0.0.1:3000/chat');
@@ -142,9 +148,9 @@ describe('聊天与登录页旁路挂钩', () => {
     );
   });
 
-  it('已登录用户的非法 next 不进入跳转目标', async () => {
+  it.each(['//evil.com', '/\\evil.com', '/\n.evil.com'])('已登录用户的非法 next=%s 不进入跳转目标', async (next) => {
     mocks.getCurrentUser.mockResolvedValue(BYPASS_USER);
-    await expect(LoginPage({ searchParams: Promise.resolve({ next: '//evil.com' }) })).rejects.toThrow('NEXT_REDIRECT:/chat');
+    await expect(LoginPage({ searchParams: Promise.resolve({ next }) })).rejects.toThrow('NEXT_REDIRECT:/chat');
   });
 
   it('旁路不适用时登录页渲染登录面板且不跳转', async () => {

@@ -6,6 +6,7 @@ import { StatusMessage } from '@/components/ui/status-message';
 import { requireUser } from '@/lib/auth';
 import { getOwnedReportDetail } from '@/lib/grading/report-detail';
 import { ReportAccessError, requireReportAccess } from '@/lib/entitlements/service';
+import { listReportReflectionTurns } from '@/lib/chat/service';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import '@/app/report-workspace.css';
 import './print.css';
@@ -47,9 +48,13 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     );
   }
 
+  const reflectionTurns = detail.report.assessmentType === 'paper1'
+    ? await listReportReflectionTurns(admin, user.id, detail.id)
+    : [];
+
   return (
     <main className="shell report-shell report-shell--workspace" id="content" tabIndex={-1}>
-      <ReportView variant="workspace" report={detail.report} reportId={detail.id} title={detail.title} history={detail.history} revisionId={detail.revisionId} gradingInput={detail.gradingInput} />
+      <ReportView variant="workspace" report={detail.report} reportId={detail.id} title={detail.title} history={detail.history} revisionId={detail.revisionId} gradingInput={detail.gradingInput} comparison={detail.comparison} reflectionTurns={reflectionTurns} />
     </main>
   );
 }

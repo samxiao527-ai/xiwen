@@ -99,7 +99,7 @@ describe.skipIf(!enabled)('免费答疑原子配额', () => {
     expect(error).toBeNull();
     expect(events).toHaveLength(4);
     expect(events).toContainEqual(expect.objectContaining({ event_kind: 'model', input_tokens: null, output_tokens: null, cost_cny: null, cost_status: 'unknown' }));
-    await withEnv({ MODEL_DAILY_BUDGET_CNY: '0.01' }, async () => {
+    await withEnv({ MODEL_DAILY_BUDGET_CNY: '0.01', MODEL_QA_MAX_COST_CNY: '0.001' }, async () => {
       await expect(reserveFreeQa(userId, 'budget-blocked')).rejects.toMatchObject({ code: 'budget_exceeded', status: 429 });
     });
   });

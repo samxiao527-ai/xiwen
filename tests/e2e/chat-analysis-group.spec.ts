@@ -62,23 +62,25 @@ test.describe('可复核作文组 fixtures 与第二用户隔离', () => {
       const taskId = await seedAnalysisTask(student.id);
       const conversationId = await seedConversation(student.id, { messages: [analysisTaskCreatedMessage(taskId)] });
 
+      // 在页面脚本运行前观察稳定 document；每次重新读取当前阶段，避免 keyed 节点替换漏记。
+      await page.addInitScript(() => {
+        const seen: string[] = [];
+        (window as unknown as { __seenStages: string[] }).__seenStages = seen;
+        let previous = '';
+        const capture = () => {
+          const stage = document.querySelector('.task-status .task-stage')?.textContent?.trim() ?? '';
+          if (stage && stage !== previous) {
+            seen.push(stage);
+            previous = stage;
+          }
+        };
+        new MutationObserver(capture).observe(document, { childList: true, characterData: true, subtree: true });
+        capture();
+      });
+
       await page.goto(`/chat?c=${conversationId}`);
       const taskCard = page.locator('.task-status');
       await expect(taskCard).toContainText('跨作文分析');
-
-      // 用 MutationObserver 记录阶段序列：真实快照阶段必须在任何「已阅读」之前出现。
-      await page.evaluate(() => {
-        const seen: string[] = [];
-        (window as unknown as { __seenStages: string[] }).__seenStages = seen;
-        const el = document.querySelector('.task-status .task-stage');
-        if (!el) return;
-        seen.push(el.textContent?.trim() ?? '');
-        new MutationObserver(() => seen.push(el.textContent?.trim() ?? '')).observe(el, {
-          childList: true,
-          characterData: true,
-          subtree: true,
-        });
-      });
 
       // 快照单元（无需模型）真实落地；随后三篇观察确定性失败，最终单元给出不完整结果。
       await expect(page.locator('.analysis-result .analysis-incomplete')).toContainText('本次分析不完整', { timeout: 90_000 });

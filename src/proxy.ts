@@ -12,6 +12,7 @@ export const config = {
     '/tasks/:path*',
     '/memories/:path*',
     '/reports/:path*',
+    '/portfolio/:path*',
     '/ask',
     '/api/chat/:path*',
     '/api/conversations/:path*',
@@ -20,6 +21,7 @@ export const config = {
     '/api/ask',
     '/api/auth/:path*',
     '/api/reports/:path*',
+    '/api/drafts/:path*',
     '/api/uploads/:path*',
   ],
 };

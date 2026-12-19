@@ -90,14 +90,14 @@ test.describe('对话历史与工作区布局', () => {
     await page.goto('/chat');
     const sidebar = page.locator('#conversation-sidebar');
     await expect(sidebar).toBeVisible();
-    await expect(page.getByRole('button', { name: '第一次对话' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '第二次对话' })).toBeVisible();
+    await expect(sidebar.locator('.conversation-item', { hasText: '第一次对话' })).toBeVisible();
+    await expect(sidebar.locator('.conversation-item', { hasText: '第二次对话' })).toBeVisible();
 
     // 默认是新对话；点击历史项后加载对应消息。
     await expect(page.getByText('乙问')).toHaveCount(0);
-    await page.getByRole('button', { name: '第二次对话' }).click();
+    await sidebar.locator('.conversation-item', { hasText: '第二次对话' }).click();
     await expect(page.getByText('乙问')).toBeVisible();
-    await page.getByRole('button', { name: '第一次对话' }).click();
+    await sidebar.locator('.conversation-item', { hasText: '第一次对话' }).click();
     await expect(page.getByText('甲问')).toBeVisible();
     await expect(page.getByText('乙问')).toHaveCount(0);
 
@@ -131,7 +131,7 @@ test.describe('对话历史与工作区布局', () => {
     await expect(drawer).toBeVisible();
     await expect(drawerTrigger).toHaveAttribute('aria-expanded', 'true');
 
-    await drawer.getByRole('button', { name: '移动端对话' }).click();
+    await drawer.locator('.conversation-item', { hasText: '移动端对话' }).click();
     await expect(drawer).toBeHidden();
     await expect(drawerTrigger).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('.chat-messages').getByText('抽屉里的问题')).toBeVisible();
@@ -175,7 +175,7 @@ test.describe('对话历史与工作区布局', () => {
     const list = page.locator('.message-scroll');
     await list.evaluate((el) => { el.scrollTop = 150; });
 
-    await page.getByRole('button', { name: '出处：《非文学文本的分析技巧》第 26–27 页' }).click();
+    await page.getByRole('button', { name: '出处 1：《非文学文本的分析技巧》第 26–27 页' }).click();
     const dialog = page.getByRole('dialog', { name: '非文学文本的分析技巧' });
     await expect(dialog).toBeVisible();
     const box = (await dialog.boundingBox())!;
@@ -202,7 +202,7 @@ test.describe('对话历史与工作区布局', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/chat?c=${conversationId}`);
 
-    await page.getByRole('button', { name: '出处：《非文学文本的分析技巧》第 26 页' }).click();
+    await page.getByRole('button', { name: '出处 1：《非文学文本的分析技巧》第 26 页' }).click();
     const dialog = page.getByRole('dialog', { name: '非文学文本的分析技巧' });
     await expect(dialog).toBeVisible();
     const box = (await dialog.boundingBox())!;
@@ -217,7 +217,7 @@ test.describe('对话历史与工作区布局', () => {
       messages: [{ role: 'user', content: '旧消息内容' }],
     });
     await page.goto('/chat');
-    await page.getByRole('button', { name: '旧对话' }).click();
+    await page.locator('.conversation-sidebar .conversation-item', { hasText: '旧对话' }).click();
     await expect(page.locator('.chat-messages').getByText('旧消息内容')).toBeVisible();
 
     await page.getByRole('button', { name: '开始新对话' }).click();
@@ -321,7 +321,7 @@ test.describe('对话历史与工作区布局', () => {
     await expect.poll(() => bodies.length).toBe(1);
 
     // 响应仍在途时切换到会话乙。
-    await page.getByRole('button', { name: '会话乙' }).click();
+    await page.locator('.conversation-sidebar .conversation-item', { hasText: '会话乙' }).click();
     await expect(page.locator('.chat-messages').getByText('乙的旧问题')).toBeVisible();
     await expect(page.locator('.chat-messages').getByText('甲的新问题')).toHaveCount(0);
 
@@ -338,7 +338,7 @@ test.describe('对话历史与工作区布局', () => {
     expect(bodies[1]?.conversationId).toBe(bId);
 
     // 历史可恢复：回到会话甲，服务端保存的完整回合仍在（草稿也按会话恢复，因此限定消息列表断言）。
-    await page.getByRole('button', { name: '会话甲' }).click();
+    await page.locator('.conversation-sidebar .conversation-item', { hasText: '会话甲' }).click();
     const messageList = page.getByRole('list', { name: '对话消息' });
     await expect(messageList.getByText('甲的新问题')).toBeVisible();
     await expect(messageList.getByText('甲的迟到回答')).toBeVisible();

@@ -22,6 +22,7 @@ import {
 } from '@/lib/memory/service';
 import type { Memory, MemoryClearScope, MemoryWarning } from '@/lib/memory/schema';
 import { parseGradingInput, type GradingInput } from '@/lib/grading/schema';
+import { generateQuickEssayReview } from '@/lib/ai';
 import {
   clearLearningProfile,
   deleteOwnedEssay,
@@ -75,6 +76,7 @@ export interface RevisionSummary {
 export interface CoordinatorDependencies {
   admin?: SupabaseClient;
   answerQuestion?: (input: { userId: string; conversationId?: string; question: string; paragraph?: string; reportContext?: ReportFollowupContext }) => Promise<QaResult>;
+  generateQuickReview?: (input: { level: 'SL' | 'HL'; content: string }) => Promise<string>;
   createTask?: (input: { userId: string; kind: 'grading' | 'cross_essay_analysis'; idempotencyKey: string; input: unknown }) => Promise<Task>;
   runNextTaskUnit?: (taskId: string, userId: string) => Promise<Task>;
   reserveGradingTaskCredit?: (userId: string, taskKey: string) => Promise<unknown>;
@@ -102,6 +104,7 @@ export interface CoordinatorDependencies {
 
 interface ResolvedDependencies {
   answerQuestion: NonNullable<CoordinatorDependencies['answerQuestion']>;
+  generateQuickReview: NonNullable<CoordinatorDependencies['generateQuickReview']>;
   createTask: NonNullable<CoordinatorDependencies['createTask']>;
   runNextTaskUnit: NonNullable<CoordinatorDependencies['runNextTaskUnit']>;
   reserveGradingTaskCredit: NonNullable<CoordinatorDependencies['reserveGradingTaskCredit']>;
@@ -143,6 +146,7 @@ function resolveDependencies(deps: CoordinatorDependencies): ResolvedDependencie
       save: async (saveInput) => ({ conversationId: saveInput.conversationId ?? '', messageId: '' }),
     })),
     createTask: deps.createTask ?? createTask,
+    generateQuickReview: deps.generateQuickReview ?? generateQuickEssayReview,
     runNextTaskUnit: deps.runNextTaskUnit ?? runNextTaskUnit,
     reserveGradingTaskCredit: deps.reserveGradingTaskCredit ?? reserveGradingTaskCredit,
     syncGradingTaskCredit: deps.syncGradingTaskCredit ?? syncGradingTaskCredit,
@@ -495,6 +499,39 @@ function attachmentText(input: CoordinatorInput): string | null {
   return texts.length ? texts.join('\n\n') : null;
 }
 
+// 意图模型对“能多少分”这类短追问经常漏带历史槽位。
+// 只从用户明确说过的内容里回填（SL/HL、Paper 1/2、P1/P2），不做任何猜测。
+export function carryGradingSlotsFromHistory(
+  candidate: unknown,
+  recentMessages: Array<{ role: string; content: string }>,
+): unknown {
+  const demands = (candidate as { demands?: unknown } | null)?.demands;
+  if (!Array.isArray(demands)) return candidate;
+  const userMessages = recentMessages.filter((message) => message.role === 'user').map((message) => message.content);
+  const findLatest = (pattern: RegExp): string | null => {
+    for (let index = userMessages.length - 1; index >= 0; index -= 1) {
+      const match = userMessages[index].match(pattern);
+      if (match) return match[0];
+    }
+    return null;
+  };
+  const level = findLatest(/\b(SL|HL)\b/i)?.toUpperCase();
+  const paper = findLatest(/\b(paper\s*[12]|p[12])\b/i);
+  const assessmentType = paper ? (/[1一]/.test(paper) ? 'paper1' : 'paper2') : null;
+  if (!level && !assessmentType) return candidate;
+  return {
+    ...(candidate as Record<string, unknown>),
+    demands: demands.map((demand) => {
+      const task = (demand as { task?: unknown } | null)?.task;
+      if (task !== 'grade_essay' && task !== 'revise_essay') return demand;
+      const slots = { ...(((demand as { slots?: Record<string, unknown> }).slots) ?? {}) };
+      if (!slots.level && level) slots.level = level;
+      if (!slots.assessmentType && assessmentType) slots.assessmentType = assessmentType;
+      return { ...(demand as Record<string, unknown>), slots };
+    }),
+  };
+}
+
 async function runQuestion(
   input: CoordinatorInput,
   deps: ResolvedDependencies,
@@ -589,14 +626,26 @@ function buildGradingInput(
   if (!slots.assessmentType) {
     missing.push('这次是哪类作文：Paper 1（被分析原文＋引导题）还是 Paper 2（题目＋两部作品）？');
   } else if (slots.assessmentType === 'paper1') {
-    const responses = slots.paper1Responses ?? [];
+    let responses = slots.paper1Responses ?? [];
     if (responses.length === 0) {
-      missing.push('请提供被分析原文、引导题和作文正文（可直接粘贴或上传文件）。');
+      // 意图模型经常不把附件全文抄进槽位；只要附件里有识别出的正文，就直接作为作文内容，
+      // 缺被分析原文／引导题时由 runGrading 走对话内快速评估，而不是反复追问。
+      if (attached) {
+        responses = [{ content: attached }];
+      } else {
+        missing.push('请提供被分析原文、引导题和作文正文（可直接粘贴或上传文件）。');
+      }
     }
     if (level === 'HL' && responses.length === 1) {
       missing.push('HL Paper 1 必须提供两篇应答，请补充第二篇。');
     }
     if (responses.length > 0 && level) {
+      // 模型只填了原文／引导题而漏抄正文时，用附件文本补齐第一篇正文。
+      if (attached) {
+        responses = responses.map((response, index) => (
+          index === 0 && !response.content?.trim() ? { ...response, content: attached } : response
+        ));
+      }
       gradingInput = {
         course: 'language_literature',
         level,
@@ -661,6 +710,22 @@ async function runGrading(
     return clarification(build.missing, '还需要补齐以下信息：', state, {
       suggestions: build.suggestions.length ? build.suggestions : undefined,
     });
+  }
+  // 只有作文正文、缺被分析原文／引导题：不再循环追问，直接在对话内给出大致评估，
+  // 不创建正式报告任务、不占用报告权益；用户补齐原文与引导题后再走完整报告。
+  if (build.gradingInput.assessmentType === 'paper1') {
+    const responses = build.gradingInput.responses;
+    const lacksSource = responses.some((response) => !response.sourceText?.trim() || !response.guidingQuestion?.trim());
+    const content = responses.map((response) => response.content?.trim() ?? '').filter(Boolean).join('\n\n');
+    if (lacksSource && content) {
+      try {
+        const review = await deps.generateQuickReview({ level: build.gradingInput.level, content });
+        return reply(`${review}\n\n补充被分析原文和引导题后，可以生成带逐项评分与段落批注的正式详细报告。`, state);
+      } catch (error) {
+        console.warn('[chat] 快速评估失败', serverErrorMetadata(error));
+        return reply('已收到你的作文正文。暂时无法生成评估，请稍后重试；也可以补充被分析原文与引导题，我会生成正式详细报告。', state);
+      }
+    }
   }
   try {
     parseGradingInput(build.gradingInput);

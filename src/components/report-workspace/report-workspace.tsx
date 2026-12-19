@@ -11,13 +11,15 @@ import { RevisionHistory } from '@/components/revision-history';
 import type { LongitudinalReportViewProps } from '@/components/longitudinal-report-view';
 import type { GradingInput } from '@/lib/grading/schema';
 import { EssayPanel } from './essay-panel';
+import { SourcePanel } from './source-panel';
 import { FeedbackPanel } from './feedback-panel';
 import { ReportPrintContent } from './report-print-content';
+import { ReflectionPanel, type ReportReflectionTurn } from './reflection-panel';
 
-type MobileView = 'essay' | 'feedback';
+type MobileView = 'source' | 'essay' | 'feedback';
 type NavigationRequest = { anchorId: string; destination: MobileView; requestId: number };
 
-export function ReportWorkspace({ report, reportId, title, history, revisionId, sample = false, gradingInput }: LongitudinalReportViewProps & { gradingInput: GradingInput | null }) {
+export function ReportWorkspace({ report, reportId, title, history, revisionId, comparison = null, sample = false, gradingInput, reflectionTurns }: LongitudinalReportViewProps & { gradingInput: GradingInput | null; reflectionTurns: ReportReflectionTurn[] }) {
   const [activeResponse, setActiveResponse] = useState(0);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('overview');
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
@@ -26,14 +28,27 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
   const [navigation, setNavigation] = useState<NavigationRequest | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const navigationId = useRef(0);
+  const isPaper1 = report.assessmentType === 'paper1';
   const model = useMemo(
     () => buildWorkspaceResponse(report, gradingInput, activeResponse),
     [report, gradingInput, activeResponse],
   );
+  const selectedAnchor = selectedAnchorId
+    ? [...model.evidence, ...model.suggestions].find((anchor) => anchor.id === selectedAnchorId) ?? null
+    : null;
+  const reflectionAnchor = selectedAnchor ? {
+    id: selectedAnchor.id,
+    label: selectedAnchor.kind === 'evidence'
+      ? `标准 ${selectedAnchor.criterion.criterion}`
+      : `修改建议 ${selectedAnchor.displayIndex + 1}`,
+  } : null;
+  const reflectionAvailable = gradingInput?.assessmentType === 'paper1'
+    && Boolean(gradingInput.responses[activeResponse]);
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    root.querySelector<HTMLElement>('.report-workspace__source-scroll')?.scrollTo({ top: 0, behavior: 'auto' });
     root.querySelector<HTMLElement>('.report-workspace__essay-scroll')?.scrollTo({ top: 0, behavior: 'auto' });
     root.querySelector<HTMLElement>('.report-workspace__feedback-scroll')?.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeResponse]);
@@ -42,7 +57,9 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
     if (!navigation) return;
     const frame = window.requestAnimationFrame(() => {
       const root = rootRef.current;
-      const selector = navigation.destination === 'feedback' ? 'data-feedback-anchor' : 'data-origin-anchor';
+      const selector = navigation.destination === 'feedback'
+        ? 'data-feedback-anchor'
+        : navigation.destination === 'source' ? 'data-source-anchor' : 'data-origin-anchor';
       const target = root?.querySelector<HTMLElement>(`[${selector}="${navigation.anchorId}"]`);
       if (!target) return;
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,15 +69,18 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
     return () => window.cancelAnimationFrame(frame);
   }, [navigation]);
 
-  function activateAnchor(anchor: ReportAnchor, source: MobileView) {
-    if (!anchor.target) return;
-    if (selectedAnchorId === anchor.id) {
+  function activateAnchor(anchor: ReportAnchor, source: MobileView, feedbackTarget: 'source' | 'essay' = 'essay') {
+    const destination: MobileView = source === 'feedback'
+      ? isPaper1 ? feedbackTarget : 'essay'
+      : 'feedback';
+    if (source !== 'feedback' && !anchor.target && !anchor.sourceTarget) return;
+    if (source === 'feedback' && !(feedbackTarget === 'source' ? anchor.sourceTarget : anchor.target)) return;
+    if (selectedAnchorId === anchor.id && navigation?.destination === destination) {
       setSelectedAnchorId(null);
       setNavigation(null);
       return;
     }
-    const destination: MobileView = source === 'essay' ? 'feedback' : 'essay';
-    if (source === 'essay') setActiveTab(anchor.kind === 'evidence' ? 'annotations' : 'suggestions');
+    if (source !== 'feedback') setActiveTab(anchor.kind === 'evidence' ? 'annotations' : 'suggestions');
     setMobileView(destination);
     setSelectedAnchorId(anchor.id);
     navigationId.current += 1;
@@ -80,12 +100,12 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
   }
 
   return (
-    <div className="report-workspace" ref={rootRef}>
+    <div className="report-workspace" ref={rootRef} data-assessment={report.assessmentType}>
       <div className="report-workspace__screen">
         <Link className="report-back no-print" href="/reports/new"><ArrowLeft size={16} aria-hidden="true" />返回详细报告</Link>
         <header className="report-workspace__header">
           <div>
-            <p className="eyebrow">{report.assessmentType === 'paper1' ? 'Paper 1 文本分析' : 'Paper 2 比较论文'} · {report.level} · 2021 锁定考纲</p>
+            <p className="eyebrow">{report.assessmentType === 'paper1' ? 'Paper 1 文本分析' : 'Paper 2 比较论文'} · {report.level} · 2021 版评分细则 · AI 非官方评估</p>
             <h1>{title}</h1>
           </div>
           <div className="report-workspace__actions report-actions">
@@ -109,11 +129,21 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
             </div>
           ) : <span />}
           <div className="report-workspace__mobile-view" role="group" aria-label="报告视图">
-            <button type="button" aria-pressed={mobileView === 'essay'} onClick={() => setMobileView('essay')}>原文</button>
+            {isPaper1 ? <button type="button" aria-pressed={mobileView === 'source'} onClick={() => setMobileView('source')}>原文</button> : null}
+            <button type="button" aria-pressed={mobileView === 'essay'} onClick={() => setMobileView('essay')}>学生稿</button>
             <button type="button" aria-pressed={mobileView === 'feedback'} onClick={() => setMobileView('feedback')}>反馈</button>
           </div>
         </div>
         <div className="report-workspace__grid" data-mobile-view={mobileView}>
+          {isPaper1 ? (
+            <SourcePanel
+              report={report}
+              input={gradingInput}
+              model={model}
+              selectedAnchorId={selectedAnchorId}
+              onAnchorActivate={(anchor) => activateAnchor(anchor, 'source')}
+            />
+          ) : null}
           <EssayPanel
             report={report}
             input={gradingInput}
@@ -127,14 +157,25 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
             model={model}
             activeTab={activeTab}
             selectedAnchorId={selectedAnchorId}
+            selectedDestination={navigation?.destination ?? null}
             revisionId={revisionId}
             sample={sample}
             onTabChange={changeTab}
-            onAnchorActivate={(anchor) => activateAnchor(anchor, 'feedback')}
+            onAnchorActivate={(anchor, target) => activateAnchor(anchor, 'feedback', target)}
             onCitation={setCitation}
           />
         </div>
-        {sample ? null : <RevisionHistory reportId={reportId} totalScore={report.totalScore} history={history} />}
+        {!sample && isPaper1 ? (
+          <ReflectionPanel
+            key={reportId}
+            reportId={reportId}
+            responseIndex={activeResponse}
+            anchor={reflectionAnchor}
+            available={reflectionAvailable}
+            initialTurns={reflectionTurns}
+          />
+        ) : null}
+        {sample ? null : <RevisionHistory reportId={reportId} totalScore={report.totalScore} history={history} previousReportId={comparison?.previousReportId} />}
       </div>
       <ReportPrintContent report={report} input={gradingInput} title={title} />
       <CitationDrawer citation={citation} onClose={() => setCitation(null)} />

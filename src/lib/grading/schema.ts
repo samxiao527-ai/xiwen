@@ -36,16 +36,20 @@ export const gradingInputSchema = z.discriminatedUnion('assessmentType', [
 
 export type GradingInput = z.infer<typeof gradingInputSchema>;
 
+const evidenceSchema = z.object({
+  paragraph: z.number().int().positive(),
+  excerpt: z.string().trim().min(1).max(300),
+});
+
 const criterionSchema = z.object({
   criterion: z.enum(['A', 'B', 'C', 'D']),
   score: z.number().int().nonnegative().max(10),
   reason: z.string().trim().min(1).max(1_500),
   strengths: z.array(z.string().trim().min(1).max(500)).max(2),
   citationIds: z.array(z.string()).min(1, '每条评分必须有出处').max(3),
-  essayEvidence: z.object({
-    paragraph: z.number().int().positive(),
-    excerpt: z.string().trim().min(1).max(300),
-  }),
+  // 基础结构保持可选以读取旧候选；Paper 1 新报告由 parseAiGrading 强制双引证。
+  sourceEvidence: evidenceSchema.optional(),
+  essayEvidence: evidenceSchema,
 });
 
 const responseSchema = z.object({
@@ -58,6 +62,8 @@ const suggestionSchema = z.object({
   paragraph: z.number().int().positive(),
   problem: z.string().trim().min(1).max(500),
   action: z.string().trim().min(1).max(1_000),
+  sourceEvidence: evidenceSchema.optional(),
+  essayEvidence: evidenceSchema.optional(),
 });
 
 export const aiGradingSchema = z.object({
@@ -105,10 +111,20 @@ export function parseAiGrading(value: unknown, assessmentType: AssessmentType, l
     for (const criterion of response.criteria) {
       const maxScore = assessmentType === 'paper2' && ['A', 'B'].includes(criterion.criterion) ? 10 : 5;
       if (criterion.score > maxScore) throw new Error(`${criterion.criterion} 分数超过 ${maxScore}`);
+      if (assessmentType === 'paper1' && !criterion.sourceEvidence) {
+        throw new Error('Paper 1 每条 Criterion 必须提供 sourceEvidence');
+      }
     }
   });
   for (const suggestion of report.suggestions) {
     if (suggestion.responseIndex >= expectedResponses) throw new Error('建议指向不存在的应答');
+    if (assessmentType === 'paper1') {
+      if (!suggestion.sourceEvidence) throw new Error('Paper 1 每条建议必须提供 sourceEvidence');
+      if (!suggestion.essayEvidence) throw new Error('Paper 1 每条建议必须提供 essayEvidence');
+      if (suggestion.paragraph !== suggestion.essayEvidence.paragraph) {
+        throw new Error('建议 paragraph 必须与 essayEvidence.paragraph 一致');
+      }
+    }
   }
   return report;
 }

@@ -13,6 +13,7 @@ import { CHAT_NDJSON_MEDIA_TYPE, readChatEventStream, type ChatStreamEvent } fro
 import { ConversationDrawer, ConversationSidebar, type ConversationSummary } from './conversation-sidebar';
 import { toUserErrorMessage } from '@/lib/ui-errors';
 import { useProductHistory } from '@/components/product-history';
+import { normalizeStructuredContent } from '@/lib/chat/structured-content';
 
 const EMPTY_CONTEXT: ChatContext = { currentObject: null, pendingConfirmation: null, pendingScope: null };
 
@@ -70,7 +71,7 @@ function mapStoredMessage(message: StoredMessageBody): ChatMessage {
     content: message.content,
     citations: (message.citations ?? []) as Citation[],
     paragraphFeedback: (message.paragraph_feedback ?? message.paragraphFeedback ?? null) as ChatMessage['paragraphFeedback'],
-    structured: (message.structured_content ?? message.structuredContent ?? undefined) as ChatMessage['structured'],
+    structured: normalizeStructuredContent((message.structured_content ?? message.structuredContent ?? undefined) as ChatMessage['structured']),
     createdAt: message.created_at ?? message.createdAt,
     ...(attachments?.length ? { attachments } : {}),
   };
@@ -97,12 +98,14 @@ function warningText(warning: unknown): string {
 }
 
 export function ChatWorkspace({
+  currentUserId,
   initialConversationId,
   initialMessages,
   initialContext,
   conversations: initialConversations,
   initialDraft,
 }: {
+  currentUserId: string;
   initialConversationId?: string;
   initialMessages: ChatMessage[];
   initialContext: ChatContext;
@@ -201,7 +204,7 @@ export function ChatWorkspace({
       thinking: data.decision?.structured?.qa?.thinking ?? [],
       paragraphFeedback: data.decision?.structured?.qa?.paragraphFeedback ?? null,
       task: data.decision?.task ?? null,
-      structured: (data.decision ?? undefined) as ChatMessage['structured'],
+      structured: normalizeStructuredContent(data.decision ?? undefined) as ChatMessage['structured'],
       warning: warningText(data.warning) || undefined,
       createdAt: new Date().toISOString(),
       shouldAnimate: true,
@@ -490,6 +493,7 @@ export function ChatWorkspace({
             <>
               <h1 className="visually-hidden">析文对话工作区</h1>
               <MessageList
+                currentUserId={currentUserId}
                 messages={messages}
                 pending={loading}
                 pendingStages={pendingStages}

@@ -14,7 +14,7 @@ test('登录到报告、修改稿、打印与带出处答疑的完整旅程', as
     // 历史报告入口：从报告页进入，完整上下文（分数、轨迹、出处）可用。
     await page.goto(`/reports/${fixture.reportId}`);
     await expect(page.getByRole('heading', { name: '24 / 30' })).toBeVisible();
-    await expect(page.getByText('第 1 稿')).toBeVisible();
+    await expect(page.getByText('第 1 稿', { exact: true })).toBeVisible();
     await expect(page.getByText('+3')).toBeVisible();
 
     // 修改稿入口回到独立报告表单：预填正文并明确再次批改的扣次。
@@ -42,7 +42,7 @@ test('登录到报告、修改稿、打印与带出处答疑的完整旅程', as
       status: 200, contentType: 'application/json',
       body: JSON.stringify({
         conversationId: '11111111-2222-3333-4444-555555555555',
-        userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001', assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+        userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001', assistantMessageId: crypto.randomUUID(),
         replayed: false, warning: null, message: answer,
         decision: {
           kind: 'reply', message: answer, context: EMPTY_CONTEXT,
@@ -59,7 +59,7 @@ test('登录到报告、修改稿、打印与带出处答疑的完整旅程', as
     await page.getByLabel('输入消息').fill('怎样组织分析段落？');
     await page.getByRole('button', { name: '发送' }).click();
     await expect(page.getByText(answer)).toBeVisible();
-    await page.getByRole('button', { name: '出处：《非文学文本的分析技巧》第 26 页' }).click();
+    await page.getByRole('button', { name: '出处 1：《非文学文本的分析技巧》第 26 页' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText('分析作者选择时，要联系形式特征与意义建构。')).toBeVisible();
     await page.getByRole('button', { name: '关闭出处' }).click();

@@ -203,6 +203,25 @@ export const chatAttachmentSchema = z.object({
 });
 export type ChatAttachmentInput = z.infer<typeof chatAttachmentSchema>;
 
+export const reportReflectionSchema = z.object({
+  responseIndex: z.number().int().min(0).max(1),
+  anchorId: z.string().trim().min(1).max(200).optional(),
+});
+export type ReportReflectionInput = z.infer<typeof reportReflectionSchema>;
+
+export const storedReflectionRequestSchema = z.object({
+  contextObject: z.object({ type: z.literal('report'), id: z.string().uuid() }),
+  reflection: reportReflectionSchema,
+});
+export const reportReflectionMessageSchema = z.object({
+  reportId: z.string().uuid(),
+  responseIndex: z.number().int().min(0).max(1),
+  anchorId: z.string().trim().min(1).max(200).nullable(),
+  userMessageId: z.string().uuid(),
+});
+export type ReportReflectionMetadata = z.infer<typeof reportReflectionMessageSchema>;
+export type ReportReflectionTarget = Omit<ReportReflectionMetadata, 'userMessageId'>;
+
 export const chatRequestSchema = z.object({
   conversationId: z.string().uuid().optional(),
   // 允许只发附件不传文字：正文与附件至少其一非空。
@@ -216,9 +235,26 @@ export const chatRequestSchema = z.object({
     type: z.enum(['essay', 'report']),
     id: z.string().uuid(),
   }).optional(),
+  reflection: reportReflectionSchema.optional(),
 }).superRefine((value, ctx) => {
   if (!value.content && !(value.attachments?.length)) {
     ctx.addIssue({ code: 'custom', path: ['content'], message: '消息不能为空' });
+  }
+  if (!value.reflection) return;
+  if (value.contextObject?.type !== 'report') {
+    ctx.addIssue({ code: 'custom', path: ['contextObject'], message: '反思必须指向一份报告' });
+  }
+  if (!value.clientRequestId) {
+    ctx.addIssue({ code: 'custom', path: ['clientRequestId'], message: '反思请求必须携带请求标识' });
+  }
+  if (value.attachments !== undefined) {
+    ctx.addIssue({ code: 'custom', path: ['attachments'], message: '反思请求不支持附件' });
+  }
+  if (value.confirmation !== undefined) {
+    ctx.addIssue({ code: 'custom', path: ['confirmation'], message: '反思请求不支持确认操作' });
+  }
+  if (value.content.length < 2 || value.content.length > 1_000) {
+    ctx.addIssue({ code: 'custom', path: ['content'], message: '反思正文需为 2–1000 字' });
   }
 });
 export type ChatRequest = z.infer<typeof chatRequestSchema>;

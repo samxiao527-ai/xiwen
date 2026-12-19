@@ -3,8 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadProjectEnv } from '../../scripts/env';
 import {
   commitReportCredit,
+  attachReportToReservation,
   getReportCreditBalance,
   grantReportCredits,
+  listFullAccessReportIds,
   recoverExpiredReportCredits,
   releaseReportCredit,
   requireReportAccess,
@@ -240,6 +242,40 @@ describe.skipIf(!enabled)('权益账本', () => {
     });
     expect(bindError).toBeNull();
     await expect(requireReportAccess(userId, failedReport)).resolves.toBeUndefined();
+  });
+
+  it('批量完整权限与单篇闸门一致：reserved/committed 放行，released 与他人排除', async () => {
+    const userId = await createUser();
+    const otherUser = await createUser();
+    await seedGrant(userId, { total: 4 });
+    const reservedReport = await seedReport(userId, 'complete');
+    const committedReport = await seedReport(userId, 'complete');
+    const releasedReport = await seedReport(userId, 'complete');
+    const failedReleasedReport = await seedReport(userId, 'failed');
+    const foreignReport = await seedReport(otherUser, 'complete');
+
+    const reserved = await reserveAnyReportCredit(userId, `batch-reserved-${crypto.randomUUID()}`);
+    await attachReportToReservation(reserved.reservationId, reserved.attemptToken, reservedReport);
+    const committed = await reserveAnyReportCredit(userId, `batch-committed-${crypto.randomUUID()}`);
+    await commitReportCredit(committed.reservationId, committed.attemptToken, committedReport);
+    const released = await reserveAnyReportCredit(userId, `batch-released-${crypto.randomUUID()}`);
+    await attachReportToReservation(released.reservationId, released.attemptToken, releasedReport);
+    await releaseReportCredit(released.reservationId, released.attemptToken, 'integrity_failed');
+    const failedReleased = await reserveAnyReportCredit(userId, `batch-failed-${crypto.randomUUID()}`);
+    await attachReportToReservation(failedReleased.reservationId, failedReleased.attemptToken, failedReleasedReport);
+    await releaseReportCredit(failedReleased.reservationId, failedReleased.attemptToken, 'grading_failed');
+
+    const ids = [reservedReport, committedReport, releasedReport, failedReleasedReport, foreignReport];
+    const allowed = await listFullAccessReportIds(admin, userId, ids);
+    expect([...allowed].sort()).toEqual([reservedReport, committedReport].sort());
+    await expect(requireReportAccess(userId, reservedReport, admin)).resolves.toBeUndefined();
+    await expect(requireReportAccess(userId, committedReport, admin)).resolves.toBeUndefined();
+    await expect(requireReportAccess(userId, releasedReport, admin)).rejects.toMatchObject({ code: 'payment_required' });
+    await expect(requireReportAccess(userId, failedReleasedReport, admin)).resolves.toBeUndefined();
+    await expect(requireReportAccess(userId, foreignReport, admin)).rejects.toMatchObject({ code: 'not_found' });
+    expect(allowed.has(failedReleasedReport)).toBe(false);
+    expect(allowed.has(foreignReport)).toBe(false);
+    expect(await listFullAccessReportIds(admin, userId, [])).toEqual(new Set());
   });
 
   it('grant 按 orderId 幂等，重复发放不翻倍', async () => {

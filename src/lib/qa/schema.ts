@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Citation, KnowledgeChunk } from '@/lib/knowledge/types';
+import type { CriterionReport, GradingReport } from '@/lib/grading/schema';
 
 export const qaInputSchema = z.object({
   userId: z.string().min(1),
@@ -51,6 +52,15 @@ export interface ReportFollowupContext {
   title: string;
   essayText: string;
   report: unknown;
+}
+
+// Paper 1 反思只携带服务端选定的当前应答与至多一个报告锚点。
+export interface ReportReflectionContext {
+  sourceText: string;
+  guidingQuestion: string;
+  content: string;
+  criterion?: CriterionReport;
+  suggestion?: GradingReport['suggestions'][number];
 }
 
 export interface QaResult {

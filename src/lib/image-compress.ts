@@ -1,7 +1,8 @@
 'use client';
 
 const MAX_IMAGE_DIMENSION = 1920;
-const JPEG_QUALITY = 0.85;
+// OCR 识别小字号文字，压缩质量不能太激进，避免笔画糊成一团。
+const JPEG_QUALITY = 0.92;
 
 export function isImageFile(file: File): boolean {
   return file.type.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp)$/i.test(file.name);

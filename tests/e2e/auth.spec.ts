@@ -8,6 +8,16 @@ test('未登录访问受保护页面会回到独立登录页', async ({ page }) 
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
 });
 
+test('未登录 API 返回可处理的 401 JSON 而不是登录页重定向', async ({ request }) => {
+  const response = await request.post('/api/chat', {
+    data: { content: '你好', clientRequestId: crypto.randomUUID() },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(401);
+  expect(response.headers()['content-type']).toContain('application/json');
+  await expect(response.json()).resolves.toEqual({ error: '请先登录' });
+});
+
 test('邮箱密码登录建立本人会话并可退出', async ({ page }) => {
   const { createStudent, deleteStudent, login } = await import('./helpers');
   const student = await createStudent();
@@ -150,7 +160,7 @@ test('用户菜单二次确认注销账号并删除全部内容', async ({ page 
     await expect(confirmButton).toBeEnabled();
     await confirmButton.click();
 
-    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '登录', exact: true })).toBeVisible();
     const { data: authUser, error: authError } = await admin.auth.admin.getUserById(student.id);
     expect(authError).toBeTruthy();
     expect(authUser.user).toBeNull();
@@ -166,7 +176,7 @@ test('注册验证回调携带条款版本时自动记录同意且不再显示�
   const { CURRENT_TERMS_VERSION } = await import('../../src/lib/account/terms');
   const admin = adminClient();
   const email = `e2e-signup-${crypto.randomUUID()}@example.test`;
-  const password = `E2E!${crypto.randomUUID()}${crypto.randomUUID()}a9`;
+  const password = `E2E!${crypto.randomUUID()}a9`;
   const { data: created, error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: false });
   expect(createError).toBeNull();
   const studentId = created.user!.id;
@@ -189,7 +199,7 @@ test('注册验证回调携带条款版本时自动记录同意且不再显示�
 test('recovery 验证后可设置新密码并用新密码登录', async ({ page }) => {
   const { createStudent, deleteStudent, adminClient, login } = await import('./helpers');
   const student = await createStudent();
-  const newPassword = `E2E!${crypto.randomUUID()}${crypto.randomUUID()}b8`;
+  const newPassword = `E2E!${crypto.randomUUID()}b8`;
   try {
     const { data, error } = await adminClient().auth.admin.generateLink({ type: 'recovery', email: student.email });
     expect(error).toBeNull();

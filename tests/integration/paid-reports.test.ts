@@ -193,6 +193,33 @@ describe.skipIf(!enabled)('付费报告权益闸门', () => {
     authState.userId = userId;
   });
 
+  it('当前报告已授权时，API 也不携带 locked 旧稿的分数、正文或 history 项', async () => {
+    await seedGrant(1, 'single_report');
+    const marker = `LOCKED_PREVIOUS_${crypto.randomUUID()}`;
+    const { data: essay } = await admin.from('essays').insert({
+      user_id: userId, course: 'language_literature', level: 'SL', assessment_type: 'paper2', title: '带锁定旧稿的作文',
+    }).select().single();
+    const { data: oldRevision } = await admin.from('essay_revisions').insert({
+      essay_id: essay!.id, user_id: userId, revision_number: 1, input: { ...gradingInput, content: `${marker}${gradingInput.content}` },
+    }).select().single();
+    const { data: locked } = await admin.from('reports').insert({
+      revision_id: oldRevision!.id, user_id: userId, status: 'complete', total_score: 29, max_score: 30,
+      guide_version: 'language-literature-2021', report: { ...report, totalScore: 29, nextTime: marker },
+    }).select().single();
+
+    const created = await postReport(post('/api/reports', { ...gradingInput, essayId: essay!.id }));
+    expect(created.status).toBe(200);
+    const currentId = (await created.json()).reportId as string;
+    const response = await getReport(new Request(`http://localhost/api/reports/${currentId}`), { params: Promise.resolve({ id: currentId }) });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.report.history.map((item: { id: string }) => item.id)).toEqual([currentId]);
+    expect(body.report.comparison).toBeNull();
+    expect(JSON.stringify(body)).not.toContain(marker);
+    expect(JSON.stringify(body)).not.toContain(locked!.id);
+    expect(JSON.stringify(body)).not.toContain('"totalScore":29');
+  });
+
   it('无权益运行或重试批改任务返回 402', async () => {
     const task = await createTask({ userId, kind: 'grading', idempotencyKey: `paid-run-${crypto.randomUUID()}`, input: gradingInput });
     const runDenied = await runTaskRoute(post(`/api/tasks/${task.id}/run`), { params: Promise.resolve({ id: task.id }) });

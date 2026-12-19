@@ -113,7 +113,22 @@ export async function retrieveKnowledge(input: {
   threshold?: number;
   logQuery?: string;
 }): Promise<{ knowledge: KnowledgeChunk[]; samples: KnowledgeChunk[] }> {
-  const embedding = await embedWithRetry(input.query);
+  let embedding: number[] | null = null;
+  try {
+    embedding = await embedWithRetry(input.query);
+  } catch (error) {
+    // embedding 服务不可用（欠费、超时等）不拖垮整个批改／答疑：
+    // 降级为直接读取官方评分标准（无需向量检索），并跳过语义样本。
+    console.warn('[knowledge] embedding 不可用，降级为直接读取评分标准', error instanceof Error ? error.message : error);
+    if (!input.assessmentType) return { knowledge: [], samples: [] };
+    try {
+      const rubrics = await fetchRubricChunks(input.assessmentType);
+      return { knowledge: rubrics.slice(0, input.limit), samples: [] };
+    } catch (rubricError) {
+      console.warn('[knowledge] 评分标准降级读取也失败', rubricError instanceof Error ? rubricError.message : rubricError);
+      return { knowledge: [], samples: [] };
+    }
+  }
   const client = getSupabaseAdmin();
   const base = {
     embedding,

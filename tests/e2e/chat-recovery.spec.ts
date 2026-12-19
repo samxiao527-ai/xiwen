@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminClient, createStudent, deleteStudent, login, seedConversation, seedReport } from './helpers';
+import { adminClient, createStudent, deleteStudent, grantReportCredits, login, seedConversation, seedReport } from './helpers';
 
 // 恢复类测试直接驱动真实任务 API（本地 Supabase + 真实 run/retry/cancel 路由）。
 // 评分单元会因缺少真实模型密钥而确定性失败，正好覆盖失败/重试/取消路径。
@@ -8,6 +8,7 @@ const EMPTY_CONTEXT = { currentObject: null, pendingConfirmation: null, pendingS
 
 async function seedGradingTask(userId: string, inputOverrides: Record<string, unknown> = {}) {
   const admin = adminClient();
+  await grantReportCredits(userId, 1);
   const { data: essay } = await admin.from('essays')
     .insert({ user_id: userId, course: 'language_literature', level: 'SL', assessment_type: 'paper2', title: '恢复测试作文' })
     .select().single();
@@ -115,23 +116,25 @@ test.describe('长任务恢复', () => {
       const { taskId } = await seedGradingTask(student.id);
       const conversationId = await seedConversation(student.id, { messages: [taskCreatedMessage(taskId, 'pending', 'pending', 0)] });
 
+      // 在页面脚本运行前观察稳定 document；每次重新读取当前阶段并去重。
+      await page.addInitScript(() => {
+        const seen: string[] = [];
+        (window as unknown as { __seenStages: string[] }).__seenStages = seen;
+        let previous = '';
+        const capture = () => {
+          const stage = document.querySelector('.task-status .task-stage')?.textContent?.trim() ?? '';
+          if (stage && stage !== previous) {
+            seen.push(stage);
+            previous = stage;
+          }
+        };
+        new MutationObserver(capture).observe(document, { childList: true, characterData: true, subtree: true });
+        capture();
+      });
+
       await page.goto(`/chat?c=${conversationId}`);
       const input = page.getByLabel('输入消息');
       await input.fill('请不要清空这段输入');
-
-      // 用 MutationObserver 记录每一次阶段变化，避免采样漏掉短暂的中间阶段。
-      await page.evaluate(() => {
-        const seen: string[] = [];
-        (window as unknown as { __seenStages: string[] }).__seenStages = seen;
-        const el = document.querySelector('.task-status .task-stage');
-        if (!el) return;
-        seen.push(el.textContent?.trim() ?? '');
-        new MutationObserver(() => seen.push(el.textContent?.trim() ?? '')).observe(el, {
-          childList: true,
-          characterData: true,
-          subtree: true,
-        });
-      });
 
       // 等待确定性失败，然后校验真实阶段序列与完成单元数。
       await expect(page.locator('.task-status')).toContainText('任务失败', { timeout: 30_000 });
@@ -390,7 +393,7 @@ test.describe('长任务恢复', () => {
           body: JSON.stringify({
             conversationId: '11111111-2222-3333-4444-555555555555',
             userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001',
-            assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+            assistantMessageId: crypto.randomUUID(),
             replayed: false, warning: null, message: '收到，我来批改。',
             decision: { kind: 'reply', message: '收到，我来批改。', context: EMPTY_CONTEXT },
           }),
@@ -431,7 +434,7 @@ test.describe('长任务恢复', () => {
           body: JSON.stringify({
             conversationId: '11111111-2222-3333-4444-555555555555',
             userMessageId: 'aaaaaaaa-0000-0000-0000-000000000001',
-            assistantMessageId: 'aaaaaaaa-0000-0000-0000-000000000002',
+            assistantMessageId: crypto.randomUUID(),
             replayed: false, warning: null, message: '收到，我来批改。',
             decision: { kind: 'reply', message: '收到，我来批改。', context: EMPTY_CONTEXT },
           }),

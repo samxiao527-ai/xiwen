@@ -144,8 +144,67 @@ describe('报告工作区锚点', () => {
         expect(evidence.target?.start).toEqual(expect.any(Number));
         const paragraph = model.paragraphs[evidence.criterion.essayEvidence.paragraph - 1];
         expect(paragraph.text.slice(evidence.target!.start!, evidence.target!.end!)).toBe(evidence.criterion.essayEvidence.excerpt);
+        expect(evidence.sourceTarget?.paragraph).toBe(evidence.criterion.sourceEvidence?.paragraph);
+        expect(evidence.sourceTarget?.start).toEqual(expect.any(Number));
+        const sourceParagraph = model.sourceParagraphs[evidence.criterion.sourceEvidence!.paragraph - 1];
+        expect(sourceParagraph.text.slice(evidence.sourceTarget!.start!, evidence.sourceTarget!.end!)).toBe(evidence.criterion.sourceEvidence!.excerpt);
       }
-      expect(model.suggestions.every((item) => item.target !== null)).toBe(true);
+      expect(model.suggestions.every((item) => item.target?.start !== null && item.sourceTarget?.start !== null)).toBe(true);
     }
+  });
+
+  it('Paper 1 标准与建议分别生成被分析原文和学生稿的逐字锚点', () => {
+    const dualReport = structuredClone(report);
+    dualReport.responses[0].criteria.forEach((item, index) => {
+      item.sourceEvidence = { paragraph: 1, excerpt: ['第一篇', '被分析原文', '内容', '足够长。'][index] };
+    });
+    dualReport.suggestions = [{
+      responseIndex: 0,
+      paragraph: 1,
+      problem: '双文本建议',
+      action: '同时核对两处文本',
+      sourceEvidence: { paragraph: 1, excerpt: '被分析原文' },
+      essayEvidence: { paragraph: 1, excerpt: '甲一' },
+    }];
+
+    const model = buildWorkspaceResponse(dualReport, paper1HlInput, 0);
+    expect(model.sourceParagraphs.map((item) => item.text)).toEqual(['第一篇被分析原文内容足够长。']);
+    expect(model.evidence[0].sourceTarget).toEqual({ paragraph: 1, start: 0, end: 3 });
+    expect(model.suggestions[0].target).toEqual({ paragraph: 1, start: 0, end: 2 });
+    expect(model.suggestions[0].sourceTarget).toEqual({ paragraph: 1, start: 3, end: 8 });
+    expect(model.sourceParagraphs[0].anchors.map((item) => item.id)).toContain('suggestion:0:0');
+  });
+
+  it('原文引证失配仅退化到当前应答段落，越界或旧报告缺失时不伪造锚点', () => {
+    const dualReport = structuredClone(report);
+    dualReport.responses = [response(0)];
+    dualReport.responses[0].criteria.forEach((item) => {
+      item.sourceEvidence = { paragraph: 1, excerpt: '不存在的原文' };
+    });
+    dualReport.responses[0].criteria[1].sourceEvidence!.paragraph = 99;
+
+    const degraded = buildWorkspaceResponse(dualReport, paper1HlInput, 0);
+    expect(degraded.evidence[0].sourceTarget).toEqual({ paragraph: 1, start: null, end: null });
+    expect(degraded.evidence[1].sourceTarget).toBeNull();
+    expect(degraded.sourceParagraphs[0].anchors.map((item) => item.id)).toContain('evidence:0:A:0');
+    expect(degraded.sourceParagraphs[0].anchors.map((item) => item.id)).not.toContain('evidence:0:B:1');
+
+    const legacy = buildWorkspaceResponse(report, paper1HlInput, 0);
+    expect(legacy.sourceParagraphs).toHaveLength(1);
+    expect(legacy.evidence.every((item) => item.sourceTarget === null)).toBe(true);
+    expect(legacy.suggestions.every((item) => item.sourceTarget === null)).toBe(true);
+    expect(legacy.suggestions.every((item) => item.target !== null)).toBe(true);
+  });
+
+  it('Paper 1 HL 原文定位只使用当前 responseIndex，不借用另一篇文本', () => {
+    const dualReport = structuredClone(report);
+    dualReport.responses.forEach((current) => current.criteria.forEach((item) => {
+      item.sourceEvidence = { paragraph: 1, excerpt: '第一篇' };
+    }));
+    const second = buildWorkspaceResponse(dualReport, paper1HlInput, 1);
+    expect(second.sourceParagraphs[0].text).toBe('第二篇被分析原文内容足够长。');
+    expect(second.evidence.every((item) => item.sourceTarget?.start === null)).toBe(true);
+    expect(second.evidence.every((item) => item.sourceTarget?.paragraph === 1)).toBe(true);
+    expect(second.sourceParagraphs[0].anchors).toHaveLength(4);
   });
 });

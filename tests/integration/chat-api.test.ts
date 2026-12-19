@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadProjectEnv } from '../../scripts/env';
-import type { GradingReport } from '@/lib/grading/schema';
+import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 
 loadProjectEnv('.env.test');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -80,6 +80,7 @@ interface ChatResponse {
     readingList?: Array<{ title: string }>;
     context: { currentObject: { type: string; id: string } | null; pendingScope: { id: string } | null };
     task?: { id: string; status: string };
+    structured?: { reportHandoff?: boolean; reportDraft?: GradingInput };
   };
 }
 
@@ -204,20 +205,31 @@ describe.skipIf(!enabled)('统一聊天 API', () => {
     authState.userId = userId;
   });
 
-  it('聊天内批改走持久化任务，完成后当前对象指向作文', async () => {
+  it('聊天内批改交接完整材料到详细报告，不提前创建 revision/report/task', async () => {
     generate.mockResolvedValue({ demands: [{ task: 'grade_essay', slots: gradingSlots }] });
+    const snapshot = async () => {
+      const [revisions, reports, tasks] = await Promise.all([
+        admin.from('essay_revisions').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+        admin.from('reports').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+        admin.from('tasks').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+      ]);
+      return [revisions.count, reports.count, tasks.count];
+    };
+    const before = await snapshot();
     const body = { content: '帮我批改这篇 Paper 2，SL。', clientRequestId: 'req-grade-1' };
     const sent = await (await chatRoute(post('/api/chat', body))).json() as ChatResponse;
-    expect(sent.decision.kind).toBe('task_created');
-    expect(sent.decision.reportId).toBeTruthy();
-    expect(sent.message).toContain('15');
-    expect(sent.decision.context.currentObject).toMatchObject({ type: 'essay' });
-
-    const { data: taskRow } = await admin.from('tasks').select('kind,status').eq('user_id', userId).eq('kind', 'grading').order('created_at', { ascending: false }).limit(1).single();
-    expect(taskRow).toMatchObject({ kind: 'grading', status: 'complete' });
+    expect(sent.decision.kind).toBe('reply');
+    expect(sent.message).toContain('详细报告');
+    expect(sent.decision.structured).toMatchObject({ reportHandoff: true });
+    expect(sent.decision.structured?.reportDraft).toEqual({ course: 'language_literature', ...gradingSlots });
+    expect(sent.decision.reportId).toBeUndefined();
+    expect(sent.decision.task).toBeUndefined();
+    expect(sent.decision.context.currentObject).toBeNull();
+    expect(grade).not.toHaveBeenCalled();
+    expect(await snapshot()).toEqual(before);
 
     const context = await admin.from('conversations').select('context').eq('id', sent.conversationId).single();
-    expect(context.data?.context?.currentObject).toMatchObject({ type: 'essay' });
+    expect(context.data?.context?.currentObject).toBeNull();
   });
 
   it('跨作文分析先返回范围清单，确认后才创建锚定任务', async () => {

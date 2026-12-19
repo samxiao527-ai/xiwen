@@ -29,7 +29,7 @@ export function MarketingHome() {
             </div>
             <div className="marketing-scope">
               <p className="marketing-label">当前支持</p>
-              <p>语言与文学 2021 考纲</p>
+              <p>语言与文学 · 2021 版评分细则 · AI 非官方评估</p>
               <ul aria-label="支持的考试范围">{scopeItems.map((item) => <li key={item}>{item}</li>)}</ul>
             </div>
           </div>

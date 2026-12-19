@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { coordinateChat, type CoordinatorDependencies, type CoordinatorInput } from '@/lib/chat/coordinator';
+import { coordinateChat, carryGradingSlotsFromHistory, type CoordinatorDependencies, type CoordinatorInput } from '@/lib/chat/coordinator';
 import type { ChatContext } from '@/lib/chat/schema';
 import type { ChatObject } from '@/lib/chat/objects';
 import type { Memory } from '@/lib/memory/schema';
@@ -368,7 +368,96 @@ describe('聊天协调 · 单篇批改分流前的信息校验', () => {
   });
 });
 
+describe('聊天协调 · 仅作文正文的快速评估', () => {
+  const ESSAY_TEXT = '作者通过下定义与举例说明“追求名牌”这一现象，降低了读者的理解难度。'.repeat(3);
+
+  it('Paper 1 只有附件正文时直接给出大致评估，不追问原文与引导题、不创建报告任务', async () => {
+    const generateQuickReview = vi.fn(async () => '大致评估：A 4 分，B 3 分，C 3 分，D 4 分，总分约 13–15 / 20。');
+    const { deps, fns } = makeDeps({ generateQuickReview });
+    const decision = await coordinateChat(makeInput({
+      message: 'SL P1',
+      candidate: demand('grade_essay', { assessmentType: 'paper1', level: 'SL' }),
+      attachments: [{ filename: 'Image (4).jpeg', text: ESSAY_TEXT }],
+    }), deps);
+    expect(decision.kind).toBe('reply');
+    expect(decision.message).toContain('大致评估');
+    expect(decision.message).toContain('正式详细报告');
+    expect(generateQuickReview).toHaveBeenCalledWith({ level: 'SL', content: ESSAY_TEXT });
+    expect(fns.createTask).not.toHaveBeenCalled();
+    expect(fns.reserveGradingTaskCredit).not.toHaveBeenCalled();
+  });
+
+  it('Paper 1 无任何正文时仍追问作文内容', async () => {
+    const generateQuickReview = vi.fn(async () => '不应被调用');
+    const { deps } = makeDeps({ generateQuickReview });
+    const decision = await coordinateChat(makeInput({
+      message: 'SL P1',
+      candidate: demand('grade_essay', { assessmentType: 'paper1', level: 'SL' }),
+    }), deps);
+    expect(decision.kind).toBe('clarification');
+    expect(generateQuickReview).not.toHaveBeenCalled();
+  });
+
+  it('原文与引导题齐全时仍走正式报告入口，不做快速评估', async () => {
+    const generateQuickReview = vi.fn(async () => '不应被调用');
+    const { deps } = makeDeps({ generateQuickReview });
+    const decision = await coordinateChat(makeInput({
+      message: '批改这篇 Paper 1，SL。',
+      candidate: demand('grade_essay', { ...PAPER1_SLOTS }),
+    }), deps);
+    expect(decision.kind).toBe('reply');
+    expect(decision.message).toContain('详细报告');
+    if (decision.kind === 'reply') expect(decision.structured).toMatchObject({ reportHandoff: true });
+    expect(generateQuickReview).not.toHaveBeenCalled();
+  });
+
+  it('快速评估模型失败时给出可重试提示而非追问循环', async () => {
+    const generateQuickReview = vi.fn(async () => { throw new Error('provider down'); });
+    const { deps } = makeDeps({ generateQuickReview });
+    const decision = await coordinateChat(makeInput({
+      message: '能多少分',
+      candidate: demand('grade_essay', { assessmentType: 'paper1', level: 'SL' }),
+      attachments: [{ filename: 'a.jpg', text: ESSAY_TEXT }],
+    }), deps);
+    expect(decision.kind).toBe('reply');
+    expect(decision.message).toContain('重试');
+  });
+});
+
+describe('聊天协调 · 历史槽位回填', () => {
+  it('从用户历史消息回填级别与卷别，短追问不再重复追问', () => {
+    const candidate = { demands: [{ task: 'grade_essay', slots: { assessmentType: null, level: null } }] };
+    const result = carryGradingSlotsFromHistory(candidate, [
+      { role: 'user', content: '批改一下我的作文' },
+      { role: 'assistant', content: '还需要补齐以下信息：' },
+      { role: 'user', content: 'SL P1' },
+      { role: 'user', content: '能多少分' },
+    ]) as { demands: Array<{ slots: Record<string, unknown> }> };
+    expect(result.demands[0].slots.level).toBe('SL');
+    expect(result.demands[0].slots.assessmentType).toBe('paper1');
+  });
+
+  it('不覆盖本轮已给出的槽位，也不从助手消息里取值', () => {
+    const candidate = { demands: [{ task: 'grade_essay', slots: { level: 'HL' } }] };
+    const result = carryGradingSlotsFromHistory(candidate, [
+      { role: 'assistant', content: '这次课程级别是 SL 还是 HL？' },
+      { role: 'user', content: '能多少分' },
+    ]) as { demands: Array<{ slots: Record<string, unknown> }> };
+    expect(result.demands[0].slots.level).toBe('HL');
+    expect(result.demands[0].slots.assessmentType).toBeUndefined();
+  });
+
+  it('非批改意图不受影响', () => {
+    const candidate = { demands: [{ task: 'qa', slots: {} }] };
+    const result = carryGradingSlotsFromHistory(candidate, [
+      { role: 'user', content: 'SL P1' },
+    ]) as { demands: Array<{ slots: Record<string, unknown> }> };
+    expect(result.demands[0].slots.level).toBeUndefined();
+  });
+});
+
 describe('聊天协调 · 跨作文分析', () => {
+
   const snapshotItem = (essayId: string, title: string, revisionId: string) => ({
     essayId, revisionId, revisionNumber: 1, title,
     assessmentType: 'paper2' as const, level: 'SL' as const, origin: 'submitted' as const,
