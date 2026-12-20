@@ -24,7 +24,7 @@ export default function TermsPage() {
       </LegalSection>
 
       <LegalSection title="学术诚信与使用边界">
-        <p>本服务帮助你理解反馈、修改自己的作品，<strong>不代写</strong>：</p>
+        <p>本服务帮助你理解反馈、修改自己的作品，不代写：</p>
         <ul className="list-disc pl-6">
           <li>不生成可直接冒充你本人作品提交的完整作文，不提供考试作弊帮助。</li>
           <li>免费答疑不提供整篇 Criterion A–D 评分、全文逐段评语或完整修改计划。</li>
@@ -35,7 +35,7 @@ export default function TermsPage() {
       <LegalSection title="AI 反馈的边界">
         <p>
           报告与答疑由 AI 生成并在页面中明确标识，可能存在错误。所有评分、评语与建议仅供参考，
-          <strong>不能替代教师的最终评价</strong>；我们不承诺任何提分效果。
+          不能替代教师的最终评价；我们不承诺任何提分效果。
         </p>
       </LegalSection>
 

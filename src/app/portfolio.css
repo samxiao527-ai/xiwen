@@ -54,3 +54,28 @@
   .portfolio-item__actions { flex-direction: column; }
   .portfolio-item__actions .button { inline-size: 100%; }
 }
+
+
+/* Learning archive — an evidence index rather than a stack of student cards */
+.portfolio-shell { max-inline-size: 1120px; padding-block: 48px 80px; color: var(--color-text); }
+.portfolio-header { padding-block-end: 32px; }
+.portfolio-header h1 { font-size: clamp(34px, 4vw, 46px); }
+.portfolio-header > p:last-child { max-inline-size: 720px; font-size: 15px; }
+.portfolio-browser { margin-block-start: 32px; }
+.portfolio-search { padding: 22px 24px; border-radius: 10px; background: var(--color-surface); box-shadow: none; }
+.portfolio-search > label { font-size: 13px; font-weight: 600; }
+.portfolio-search input { border-radius: 6px; }
+.portfolio-count { margin-block: 28px 0; font-family: var(--ui-font-mono); font-size: 11px; letter-spacing: .03em; }
+.portfolio-list { gap: 0; border-block-start: 1px solid var(--color-border); }
+.portfolio-item { padding: 28px 8px; border: 0; border-block-end: 1px solid var(--color-border); border-radius: 0; background: transparent; }
+.portfolio-item__header h2 { font-size: 21px; font-weight: 620; letter-spacing: -.025em; }
+.portfolio-item__header > time { font-family: var(--ui-font-mono); font-size: 11px; }
+.portfolio-item__badges span { border-radius: 4px; background: var(--color-surface); font-family: var(--ui-font-mono); font-size: 10px; }
+.portfolio-item__actions { margin-block-start: 22px; padding-block-start: 20px; }
+.portfolio-search-match { border-inline-start: 1px solid var(--color-brand); background: var(--color-brand-soft); }
+.portfolio-turn { border-radius: 7px; background: var(--color-surface); }
+@media (max-width: 600px) {
+  .portfolio-shell { padding-block: 32px 56px; }
+  .portfolio-search { padding: 18px; }
+  .portfolio-item { padding: 24px 4px; }
+}

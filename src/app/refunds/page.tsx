@@ -16,7 +16,7 @@ export default function RefundsPage() {
           <li>成功生成一份新的详细报告才核销一次。</li>
           <li>查看报告、导出数据与报告内追问不重复核销。</li>
           <li>生成失败的报告自动返还核销次数，无需申请。</li>
-          <li>所有商品均为一次性购买，<strong>不自动续费</strong>。</li>
+          <li>所有商品均为一次性购买，不自动续费。</li>
         </ul>
       </LegalSection>
 
@@ -36,7 +36,7 @@ export default function RefundsPage() {
           通过客服邮箱
           <a className="underline underline-offset-4" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
           提交退款申请（注明账号邮箱与订单信息）。我们在 3 个工作日内响应，
-          审核通过后按原支付路径<strong>原路退回</strong>，到账时间以支付渠道为准。
+          审核通过后按原支付路径原路退回，到账时间以支付渠道为准。
         </p>
       </LegalSection>
 

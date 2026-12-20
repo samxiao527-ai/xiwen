@@ -149,7 +149,7 @@ async function executeReportReflection(
       : result.claims.map((claim) => claim.text).join('\n\n'),
     context: conversation.context,
     structured: {
-      qa: { kind: result.kind, thinking: result.thinking ?? [], claims: result.claims },
+      qa: { kind: result.kind, claims: result.claims },
     },
   };
   const saved = await saveChatTurn(admin, {

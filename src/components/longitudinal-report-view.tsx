@@ -50,7 +50,7 @@ export function LongitudinalReportView({ report, reportId, title, history, revis
       <section className="coach-note">
         <h2>教练先说问题</h2>
         <p>{report.suggestions[0]?.problem ?? '这份答卷目前没有需要优先指出的结构性问题。'}</p>
-        <p className="coach-next"><strong>下次注意：</strong>{report.nextTime}</p>
+        <p className="coach-next">下次注意：{report.nextTime}</p>
       </section>
 
       {report.responses.map((response) => (
@@ -67,7 +67,7 @@ export function LongitudinalReportView({ report, reportId, title, history, revis
                   <h3>{criterionTitles[criterion.criterion]}</h3>
                   <p>{criterion.reason}</p>
                   <p className="essay-evidence">原文证据 · 第 {criterion.essayEvidence.paragraph} 段：“{criterion.essayEvidence.excerpt}”</p>
-                  {criterion.strengths.length ? <p className="criterion-strength"><strong>亮点：</strong>{criterion.strengths.join('；')}</p> : null}
+                  {criterion.strengths.length ? <p className="criterion-strength">亮点：{criterion.strengths.join('；')}</p> : null}
                   <div className="citation-links">
                     {criterion.citations.map((item) => (
                       <button type="button" key={item.chunkId} onClick={() => setCitation(item)}>

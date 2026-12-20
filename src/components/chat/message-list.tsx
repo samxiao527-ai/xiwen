@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowDown } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Citation } from '@/lib/knowledge/types';
 import type { GradingInput } from '@/lib/grading/schema';
 import { writeReportHandoff } from '@/lib/report-handoff';
@@ -17,7 +17,6 @@ import { MemoryManager, type MemoryItemData } from './memory-manager';
 import { TaskStatus, type TaskStatusData } from './task-status';
 import { chatStageText, type ChatPendingStage } from './pending-stages';
 import { useMessageEntry } from '@/hooks/use-message-entry';
-import { useTypewriter } from '@/hooks/use-typewriter';
 
 export interface ChatMessageAttachment {
   filename: string;
@@ -53,7 +52,6 @@ export interface ChatStructuredContent {
   reportHandoff?: boolean;
   reportDraft?: GradingInput;
   cleared?: number;
-  qa?: { thinking?: string[] };
 }
 
 export interface ChatMessage {
@@ -61,7 +59,6 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   citations: Citation[];
-  thinking?: string[];
   paragraphFeedback?: ParagraphFeedbackData | null;
   attachments?: ChatMessageAttachment[];
   task?: TaskStatusData | null;
@@ -104,18 +101,6 @@ function parseAssistantContent(content: string) {
   return { summary, body, expressions };
 }
 
-function GuidanceParagraph({ paragraph }: { paragraph: string }) {
-  const sentenceEnd = paragraph.indexOf('。');
-  const colonEnd = paragraph.indexOf('：');
-  const breakAt = colonEnd >= 0 && colonEnd <= 24
-    ? colonEnd + 1
-    : sentenceEnd >= 0 && sentenceEnd <= 28
-      ? sentenceEnd + 1
-      : 0;
-  if (!breakAt) return <p>{paragraph}</p>;
-  return <p><strong>{paragraph.slice(0, breakAt)}</strong>{paragraph.slice(breakAt)}</p>;
-}
-
 function AssistantContent({ content }: { content: string }) {
   const { summary, body, expressions } = parseAssistantContent(content);
   return (
@@ -126,7 +111,7 @@ function AssistantContent({ content }: { content: string }) {
           {body.map((paragraph, index) => (
             isListLine(paragraph)
               ? <p key={index} className="assistant-list-item">{paragraph}</p>
-              : <GuidanceParagraph key={index} paragraph={paragraph} />
+              : <p key={index}>{paragraph}</p>
           ))}
         </div>
       ) : null}
@@ -185,8 +170,7 @@ export function MessageList({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
     shouldAutoScrollRef.current = true;
-    lastSeenCountRef.current = messages.length;
-    prevMessageCountRef.current = messages.length;
+    lastSeenCountRef.current = prevMessageCountRef.current;
   }, []);
 
   // 消息新增时：用户发送的消息始终回底；AI 回复仅在用户已在底部时自动滚动，
@@ -210,7 +194,7 @@ export function MessageList({
       setUnreadCount((current) => current + added);
       lastSeenCountRef.current = messages.length;
     }
-  }, [messages.length]);
+  }, [messages]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -229,7 +213,7 @@ export function MessageList({
       // 当用户手动滚动到底部时，清空未读计数
       if (shouldAutoScrollRef.current && !wasNearBottom) {
         setUnreadCount(0);
-        lastSeenCountRef.current = messages.length;
+        lastSeenCountRef.current = prevMessageCountRef.current;
       }
     }
     scroller.addEventListener('scroll', updateScrollState, { passive: true });
@@ -267,14 +251,6 @@ export function MessageList({
   // 正文明细留在消息列表中供读屏浏览，播报保持简洁。
   const assistantCount = messages.filter((message) => message.role === 'assistant').length;
 
-  // 只有最新消息启用打字机效果；历史消息直接显示完整内容。
-  const lastAssistantIndex = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      if (messages[i]?.role === 'assistant') return i;
-    }
-    return -1;
-  }, [messages]);
-
   return (
     <div className="message-scroll-wrap">
       <div className="message-scroll" ref={scrollRef} tabIndex={-1}>
@@ -282,21 +258,16 @@ export function MessageList({
           {assistantCount > 0 ? `析文回复了新消息（第 ${assistantCount} 条）` : ''}
         </p>
         <ol className="message-list chat-messages" aria-label="对话消息">
-          {messages.map((message, index) => {
-          const isLatestAssistant = index === lastAssistantIndex && !pending && !error;
-          return (
+          {messages.map((message) => (
             <MessageItem
               key={message.id}
               currentUserId={currentUserId}
               message={message}
               animateEntry={Boolean(message.shouldAnimate)}
-              useTypewriter={isLatestAssistant && Boolean(message.shouldAnimate)}
-              thinkingExpanded={isLatestAssistant}
               onSendText={onSendText}
               onCitation={openCitation}
             />
-          );
-        })}
+          ))}
         {pending ? (
           <PendingMessage stages={pendingStages} />
         ) : null}
@@ -328,38 +299,25 @@ function MessageItem({
   currentUserId,
   message,
   animateEntry,
-  useTypewriter: enableTypewriter,
-  thinkingExpanded,
   onSendText,
   onCitation,
 }: {
   currentUserId: string;
   message: ChatMessage;
   animateEntry: boolean;
-  useTypewriter: boolean;
-  thinkingExpanded: boolean;
   onSendText: (text: string) => void;
   onCitation: (citation: Citation, trigger: HTMLButtonElement) => void;
 }) {
   const { ref, entered } = useMessageEntry(animateEntry);
-  const thinking = message.thinking ?? message.structured?.qa?.thinking ?? [];
 
   const structuredContent = message.role === 'assistant' ? (
     <>
-      {thinking.length ? (
-        <details className="assistant-thinking-summary" open={thinkingExpanded}>
-          <summary>思考摘要 <span>模型生成</span></summary>
-          <ol>
-            {thinking.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}
-          </ol>
-        </details>
-      ) : null}
       {message.attachments?.length ? (
         <ul className="attachment-list message-attachments" aria-label="消息附件">
           {message.attachments.map((item) => <li className="attachment-chip" key={item.filename}>{item.filename}</li>)}
         </ul>
       ) : null}
-      <StreamingAssistantContent content={message.content} enabled={enableTypewriter} />
+      <AssistantContent content={message.content} />
       {message.structured?.reportHandoff ? (
         <p className="report-link-card"><Link className="button button-primary" href="/reports/new" onClick={() => {
         if (message.structured?.reportDraft) {
@@ -464,16 +422,6 @@ function MessageItem({
   );
 }
 
-function StreamingAssistantContent({ content, enabled }: { content: string; enabled: boolean }) {
-  const { displayed, showCursor } = useTypewriter({ text: content, enabled });
-  return (
-    <span className={`assistant-streaming${showCursor ? ' is-streaming' : ''}`}>
-      <AssistantContent content={displayed} />
-      {showCursor ? <span className="stream-cursor" aria-hidden="true" /> : null}
-    </span>
-  );
-}
-
 export function PendingMessage({ stages }: { stages: ChatPendingStage[] }) {
   const { ref, entered } = useMessageEntry(true);
   const currentStage = stages.at(-1);
@@ -482,14 +430,14 @@ export function PendingMessage({ stages }: { stages: ChatPendingStage[] }) {
     <li ref={ref} className={`message message-assistant message-pending${entered ? ' is-entered' : ''}`}>
       <ChatAvatar animated />
       <div className="message-content">
-        <div className="assistant-thinking" role="status" aria-live="polite">
-          <p className="thinking-label">{currentStage ? chatStageText(currentStage) : '正在等待回复'}</p>
+        <div className="assistant-progress" role="status" aria-live="polite">
+          <p className="progress-label">{currentStage ? chatStageText(currentStage) : '正在等待回复'}</p>
           {stages.length > 1 ? (
-            <ol className="assistant-thinking-steps">
+            <ol className="assistant-progress-steps">
               {stages.slice(0, -1).map((stage) => (
-                <li key={stage.stage} className="thinking-step is-complete">
-                  <span className="thinking-step-marker" aria-hidden="true" />
-                  <p className="thinking-step-label">{chatStageText(stage)}</p>
+                <li key={stage.stage} className="progress-step is-complete">
+                  <span className="progress-step-marker" aria-hidden="true" />
+                  <p className="progress-step-label">{chatStageText(stage)}</p>
                 </li>
               ))}
             </ol>

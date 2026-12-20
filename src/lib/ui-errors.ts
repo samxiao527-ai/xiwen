@@ -47,7 +47,7 @@ const STAGE_LABELS: Record<string, string> = {
   revision_saved: '稿件已保存',
   report_pending: '已保存稿件，等待评分',
   auto_retry: '评分较慢，正在自动重试',
-  snapshot_ready: '分析范围已固定',
+  snapshot_ready: '已确认本次分析的作文范围',
   complete: '已完成',
 };
 

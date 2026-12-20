@@ -115,7 +115,7 @@ function EvidenceCard({ anchor, selected, selectedDestination, paper1, sourceUna
       ) : null}
       <EvidenceBlock anchor={anchor} target="essay" paper1={paper1} inputUnavailable={essayUnavailable} selected={selected} selectedDestination={selectedDestination} onActivate={onActivate} />
       <p>{criterion.reason}</p>
-      {criterion.strengths.length ? <p className="report-workspace__strength"><strong>亮点：</strong>{criterion.strengths.join('；')}</p> : null}
+      {criterion.strengths.length ? <p className="report-workspace__strength">亮点：{criterion.strengths.join('；')}</p> : null}
       <div className="citation-links">
         {criterion.citations.map((item) => (
           <button type="button" key={item.chunkId} onClick={() => onCitation(item)}>{citationLabel(item)}</button>
@@ -160,9 +160,9 @@ function SuggestionCard({ anchor, selected, selectedDestination, paper1, sourceU
             <summary>查看学生稿第 {suggestion.paragraph} 段</summary>
             <p>{anchor.paragraph.text}</p>
           </details>
-        ) : <p className="report-workspace__suggestion-source"><strong>对应学生稿：</strong>{anchor.paragraph.text}</p>
+        ) : <p className="report-workspace__suggestion-source">对应学生稿：{anchor.paragraph.text}</p>
       ) : <p className="report-workspace__unavailable">对应段落学生稿暂不可用。</p>}
-      <p className="report-workspace__action"><strong>具体改法：</strong>{suggestion.action}</p>
+      <p className="report-workspace__action">具体改法：{suggestion.action}</p>
     </article>
   );
 }
@@ -178,7 +178,7 @@ function Overview({ report, model }: { report: GradingReport; model: WorkspaceRe
         <ol className="report-workspace__criteria-summary">
           {model.response.criteria.map((criterion) => (
             <li key={criterion.criterion}>
-              <span><strong>标准 {criterion.criterion}</strong> · {criterionTitles[criterion.criterion]}</span>
+              <span>标准 {criterion.criterion} · {criterionTitles[criterion.criterion]}</span>
               <strong>{criterion.score} / {criterion.maxScore}</strong>
             </li>
           ))}
@@ -187,7 +187,7 @@ function Overview({ report, model }: { report: GradingReport; model: WorkspaceRe
       <section className="report-workspace__coach" aria-labelledby="workspace-coach-heading">
         <h3 id="workspace-coach-heading">教练先说问题</h3>
         <p>{model.suggestions[0]?.suggestion.problem ?? '当前应答没有需要优先指出的结构性问题。'}</p>
-        <p><strong>下次注意：</strong>{report.nextTime}</p>
+        <p>下次注意：{report.nextTime}</p>
       </section>
       <section className="report-workspace__priority" aria-labelledby="workspace-priority-heading">
         <h3 id="workspace-priority-heading">优先修改建议</h3>

@@ -22,7 +22,6 @@ interface ChatDecisionPayload {
   structured?: {
     qa?: {
       kind?: string;
-      thinking?: string[];
       claims?: Array<{ citations?: Citation[] }>;
       paragraphFeedback?: ChatMessage['paragraphFeedback'];
     };
@@ -201,7 +200,6 @@ export function ChatWorkspace({
       role: 'assistant',
       content: data.message ?? '',
       citations: data.decision?.structured?.qa?.claims?.flatMap((claim) => claim.citations ?? []) ?? [],
-      thinking: data.decision?.structured?.qa?.thinking ?? [],
       paragraphFeedback: data.decision?.structured?.qa?.paragraphFeedback ?? null,
       task: data.decision?.task ?? null,
       structured: normalizeStructuredContent(data.decision ?? undefined) as ChatMessage['structured'],

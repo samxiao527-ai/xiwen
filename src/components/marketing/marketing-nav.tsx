@@ -1,21 +1,32 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const items = [
-  { label: '批改示例', href: '/#instant-report' },
-  { label: '产品功能', href: '/#capabilities' },
+  { label: '反馈样例', href: '/#instant-report' },
+  { label: '产品能力', href: '/#capabilities' },
 ];
 
 export function MarketingNav({ session }: { session: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isLoginPage = usePathname() === '/login';
 
   return (
-    <nav className={`marketing-nav${isLoginPage ? ' is-login-page' : ''}`} aria-label="主导航">
+    <nav
+      className={`marketing-nav${isLoginPage ? ' is-login-page' : ''}`}
+      aria-label="主导航"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.preventDefault();
+        setOpen(false);
+        menuButtonRef.current?.focus();
+      }}
+    >
       <button
+        ref={menuButtonRef}
         className="marketing-menu-button"
         type="button"
         aria-expanded={open}

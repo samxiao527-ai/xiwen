@@ -175,7 +175,7 @@ export function TaskStatus({ initial }: { initial: TaskStatusData }) {
             max={task.totalUnits}
             aria-label={`${kindLabel}进度`}
           />
-          <p className="task-units">已完成 {task.completedUnits}/{task.totalUnits} 个单元</p>
+          <p className="task-units">已完成 {task.completedUnits}/{task.totalUnits} 个处理步骤</p>
         </>
       ) : null}
       {task.status === 'failed' ? (

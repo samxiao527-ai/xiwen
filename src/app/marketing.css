@@ -399,3 +399,278 @@
   .marketing-demo-essay > p:last-child { font-size: 18px; }
   .marketing-score-panel dl { grid-template-columns: 1fr; }
 }
+
+
+/* Lexora writing intelligence — precise editorial grid and evidence-led product language */
+.marketing-site-header {
+  block-size: 80px;
+  border-block-end-color: rgb(23 24 26 / 10%);
+  background: rgb(250 250 249 / 88%);
+  backdrop-filter: blur(16px);
+}
+.marketing-site-header .header-inner { max-inline-size: 1440px; block-size: 80px; padding-inline: 64px; }
+.marketing-site-header .lexora-logo { inline-size: 132px; block-size: 38px; }
+.marketing-brand-name { letter-spacing: -.03em; }
+.marketing-brand-course { font-family: "Lexora Geist", "MiSans", sans-serif; letter-spacing: .06em; }
+.marketing-nav-links { gap: 32px; }
+.marketing-nav-links > a:not(.marketing-nav-cta), .marketing-login-link { position: relative; min-block-size: 44px; color: #4f5258; }
+.marketing-nav-links > a:not(.marketing-nav-cta)::after {
+  content: ""; position: absolute; inset: auto 0 4px; block-size: 1px; background: #4f46e5;
+  opacity: 0; transform: scaleX(.35); transform-origin: left; transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.marketing-nav-links > a:not(.marketing-nav-cta):hover::after { opacity: 1; transform: scaleX(1); }
+.marketing-nav-cta { min-block-size: 44px; padding-inline: 20px; border-radius: 7px; background: #1b1c1e; color: #fafafa; }
+.marketing-nav-cta:hover { background: #34363a; }
+
+.lex-home { background: #fafaf9; color: #191a1c; }
+.lex-home .marketing-container { inline-size: min(1440px, 100%); padding-inline: 64px; }
+.lex-home .marketing-label, .lex-mono {
+  font-family: "Lexora Geist", "MiSans", sans-serif;
+  font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .09em;
+}
+.lex-home .marketing-brand-text { color: #4f46e5; }
+.lex-hero { position: relative; scroll-margin-top: 80px; }
+.lex-hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .42;
+  background-image: linear-gradient(to right, rgb(23 24 26 / 4%) 1px, transparent 1px);
+  background-size: calc((100vw - 128px) / 12) 100%;
+  mask-image: linear-gradient(to bottom, black, transparent 82%);
+}
+.lex-hero-grid {
+  position: relative; display: grid; grid-template-columns: minmax(0, .9fr) minmax(520px, 1.1fr);
+  align-items: center; gap: clamp(56px, 6vw, 96px); min-block-size: 720px; padding-block: 72px 64px;
+}
+.lex-hero-copy { position: relative; z-index: 2; max-inline-size: 600px; }
+.lex-hero h1 {
+  max-inline-size: 620px; margin-block-start: 28px; font-size: clamp(54px, 5.2vw, 76px);
+  font-weight: 650; line-height: 1.1; letter-spacing: -.065em;
+}
+.lex-hero h1 span { display: block; color: #191a1c; }
+.lex-hero h1 span::after { content: ""; display: block; inline-size: 56px; block-size: 3px; margin-block-start: 24px; background: #4f46e5; }
+.lex-hero .marketing-hero-description { max-inline-size: 520px; margin-block-start: 28px; color: #55585e; font-size: 17px; line-height: 1.85; }
+.lex-hero .marketing-hero-actions { gap: 16px 28px; margin-block-start: 32px; }
+.lex-home .marketing-button { gap: 12px; min-block-size: 50px; padding-inline: 22px; border-radius: 7px; }
+.lex-home .marketing-button svg, .lex-home .marketing-text-link svg { transition: transform 180ms ease-out; }
+.lex-home .marketing-button:hover svg { transform: translate(2px, -2px); }
+.lex-home .marketing-button-primary { background: #1b1c1e; color: #fafafa; }
+.lex-home .marketing-button-primary:hover { background: #34363a; }
+.lex-home .marketing-text-link { gap: 10px; color: #33363a; text-decoration: none; }
+.lex-home .marketing-text-link:hover { color: #4f46e5; }
+.lex-home .marketing-text-link:hover svg { transform: translateX(3px); }
+.lex-hero .marketing-scope { margin-block-start: 48px; padding-block-start: 20px; border-block-start: 1px solid rgb(23 24 26 / 12%); }
+.lex-hero .marketing-scope > p { color: #5f6268; font-size: 12px; font-weight: 500; }
+.lex-hero .marketing-scope ul { gap: 8px; margin-block-start: 14px; }
+.lex-hero .marketing-scope li { padding: 4px 9px; border: 1px solid rgb(23 24 26 / 13%); border-radius: 4px; color: #3f4247; font-family: "Lexora Geist", sans-serif; font-size: 11px; font-weight: 600; }
+
+.lex-hero-visual { position: relative; z-index: 1; min-inline-size: 0; padding: 32px 20px 44px; }
+.lex-signal-field {
+  position: absolute; inset: -32px -24px 0; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(3, 1fr);
+  align-items: center; justify-items: center; border-block: 1px solid rgb(23 24 26 / 6%); pointer-events: none;
+}
+.lex-signal-field::before, .lex-signal-field::after { content: ""; position: absolute; inset-block: 0; inline-size: 1px; background: rgb(23 24 26 / 7%); }
+.lex-signal-field::before { inset-inline-start: 16.66%; }
+.lex-signal-field::after { inset-inline-end: 16.66%; }
+.lex-signal-field span { inline-size: 5px; block-size: 5px; border-radius: 50%; background: #a6a8aa; box-shadow: 0 0 0 5px rgb(250 250 249 / 80%); }
+.lex-signal-field span:nth-child(3n) { background: #4f46e5; }
+.lex-signal-field span:nth-child(4n) { transform: scale(.65); }
+.lex-diagnostic {
+  position: relative; z-index: 2; inline-size: 100%; max-inline-size: 590px; margin-inline: auto; overflow: hidden;
+  border: 1px solid rgb(23 24 26 / 15%); border-radius: 12px; background: #fdfdfc; box-shadow: 0 24px 70px rgb(23 24 26 / 9%);
+}
+.lex-diagnostic-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 26px 20px; }
+.lex-diagnostic-header .lex-mono { color: #74777c; }
+.lex-diagnostic-header h2 { margin-block-start: 7px; font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
+.lex-system-status { display: inline-flex; align-items: center; gap: 7px; padding-block-start: 3px; color: #4b4e53; font-size: 11px; white-space: nowrap; }
+.lex-system-status i { inline-size: 6px; block-size: 6px; border-radius: 50%; background: #4f46e5; }
+.lex-diagnostic-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 26px; border-block: 1px solid #e4e4e1; background: #f5f5f3; color: #606368; font-family: "Lexora Geist", "MiSans", sans-serif; font-size: 10px; font-weight: 600; letter-spacing: .05em; }
+.lex-diagnostic-overview { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 26px; padding: 26px; }
+.lex-diagnostic-score { padding-inline-end: 24px; border-inline-end: 1px solid #e4e4e1; }
+.lex-diagnostic-score .lex-mono { color: #6d7075; }
+.lex-diagnostic-score strong { display: block; margin-block-start: 12px; font-family: "Lexora Geist", sans-serif; font-size: 58px; font-weight: 600; line-height: 1; letter-spacing: -.065em; }
+.lex-diagnostic-score strong span { margin-inline-start: 5px; color: #777a7e; font-size: 18px; letter-spacing: -.02em; }
+.lex-diagnostic-score > p:last-child { margin-block-start: 12px; color: #6d7075; font-size: 10px; }
+.lex-diagnostic-criteria { display: grid; gap: 11px; margin: 0; }
+.lex-diagnostic-criteria > div { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: center; }
+.lex-diagnostic-criteria dt { color: #56595e; font-size: 11px; }
+.lex-diagnostic-criteria dd { margin: 0; font-family: "Lexora Geist", sans-serif; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lex-diagnostic-criteria > div > span { grid-column: 1 / -1; block-size: 2px; overflow: hidden; background: #e5e5e2; }
+.lex-diagnostic-criteria i { display: block; block-size: 100%; background: #4f46e5; transform-origin: left; }
+.lex-diagnostic-evidence { margin-inline: 26px; padding: 20px 0 22px; border-block-start: 1px solid #e4e4e1; }
+.lex-evidence-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #5d6065; font-size: 11px; }
+.lex-evidence-heading > span:first-child { display: inline-flex; align-items: center; gap: 7px; }
+.lex-evidence-heading > span:first-child svg { color: #4f46e5; }
+.lex-evidence-heading .lex-mono { color: #4f46e5; font-size: 10px; }
+.lex-diagnostic-evidence blockquote { margin: 16px 0 0; color: #33363a; font-family: "Songti SC", "Noto Serif CJK SC", serif; font-size: 15px; line-height: 1.75; }
+.lex-diagnostic-evidence > p { margin-block-start: 14px; color: #5b5e63; font-size: 12px; line-height: 1.8; }
+.lex-diagnostic-next { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 18px 26px; border-block-start: 1px solid #e4e4e1; background: #f5f5f3; }
+.lex-diagnostic-next .lex-mono { color: #4f46e5; font-size: 9px; }
+.lex-diagnostic-next p { font-size: 12px; font-weight: 550; line-height: 1.6; }
+.lex-diagnostic-next svg { color: #65686d; }
+.lex-evidence-pin { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid rgb(23 24 26 / 14%); border-radius: 5px; background: #fafaf9; color: #4e5156; font-size: 10px; box-shadow: 0 8px 24px rgb(23 24 26 / 6%); }
+.lex-evidence-pin svg { color: #4f46e5; }
+.lex-pin-a { inset-block-start: 44%; inset-inline-start: -20px; }
+.lex-pin-b { inset-block-end: 17%; inset-inline-end: -12px; color: #4f46e5; }
+.lex-hero-visual .marketing-demo-note { position: relative; z-index: 2; margin-block-start: 18px; color: #777a7e; font-size: 10px; text-align: center; }
+.lex-process-rail { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 0; margin-block-end: 72px; border-block: 1px solid rgb(23 24 26 / 12%); }
+.lex-process-rail > div { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px 12px; padding: 22px 24px; }
+.lex-process-rail > div + div { border-inline-start: 1px solid rgb(23 24 26 / 10%); }
+.lex-process-rail span { grid-row: 1 / 3; color: #4f46e5; font-family: "Lexora Geist", sans-serif; font-size: 11px; font-weight: 600; }
+.lex-process-rail strong { font-size: 13px; font-weight: 650; }
+.lex-process-rail p { color: #6a6d72; font-size: 11px; }
+
+.lex-report-section { padding-block: 104px; border-block: 1px solid #e2e2df; background: #f2f2f0; color: #191a1c; }
+.lex-section-intro { align-items: end; gap: 64px; }
+.lex-section-intro h2 { max-inline-size: 740px; margin-block-start: 20px; font-size: clamp(36px, 4vw, 54px); font-weight: 620; line-height: 1.18; letter-spacing: -.045em; }
+.lex-section-intro h2 span { display: block; color: #55585d; }
+.lex-section-intro > p { max-inline-size: 390px; color: #5c5f64; font-size: 15px; line-height: 1.85; }
+.lex-report-board { display: grid; grid-template-columns: 230px minmax(0, 1.08fr) minmax(0, .92fr); margin-block-start: 56px; overflow: hidden; border: 1px solid rgb(23 24 26 / 16%); border-radius: 10px; background: #fdfdfc; }
+.lex-report-score { padding: 30px 26px; background: #1b1c1e; color: #f5f5f3; }
+.lex-report-score > .lex-mono { color: #b9bbbd; font-size: 9px; }
+.lex-report-score > div { display: flex; align-items: baseline; gap: 8px; margin-block-start: 24px; }
+.lex-report-score > div strong { font-family: "Lexora Geist", sans-serif; font-size: 74px; font-weight: 550; line-height: 1; letter-spacing: -.07em; }
+.lex-report-score > div span { color: #b9bbbd; font-size: 18px; }
+.lex-report-score > p:nth-of-type(2) { margin-block-start: 8px; color: #b9bbbd; font-size: 11px; }
+.lex-report-score dl { display: grid; gap: 0; margin: 28px 0 0; padding: 0; border-block-start: 1px solid rgb(255 255 255 / 18%); }
+.lex-report-score dl > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 12px; border-block-end: 1px solid rgb(255 255 255 / 12%); }
+.lex-report-score dt { color: #d4d5d6; font-size: 11px; }
+.lex-report-score dd { margin: 0; font-family: "Lexora Geist", sans-serif; font-size: 12px; font-weight: 600; }
+.lex-report-context, .lex-report-action { padding: 30px 32px; }
+.lex-report-action { border-inline-start: 1px solid #e1e1de; background: #f7f7f5; }
+.lex-report-column-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block-end: 18px; border-block-end: 1px solid #e1e1de; font-size: 12px; font-weight: 650; }
+.lex-report-column-head .lex-mono { color: #777a7e; font-size: 9px; }
+.lex-report-context > blockquote { margin: 26px 0 0; font-family: "Songti SC", "Noto Serif CJK SC", serif; font-size: 18px; line-height: 1.85; }
+.lex-report-comment { margin-block-start: 28px; padding-block-start: 24px; border-block-start: 1px solid #e1e1de; }
+.lex-report-comment .lex-mono { color: #4f46e5; font-size: 9px; }
+.lex-report-comment h3 { margin-block-start: 12px; font-size: 21px; font-weight: 650; line-height: 1.45; }
+.lex-report-comment > p:last-child { margin-block-start: 12px; color: #5b5e63; font-size: 13px; line-height: 1.85; }
+.lex-report-action ol { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; }
+.lex-report-action li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding-block: 17px; border-block-end: 1px solid #e1e1de; }
+.lex-report-action li > span { color: #4f46e5; font-family: "Lexora Geist", sans-serif; font-size: 10px; font-weight: 600; }
+.lex-report-action li p { color: #46494e; font-size: 13px; line-height: 1.75; }
+.lex-report-followup { margin-block-start: 22px; color: #686b70; font-size: 11px; line-height: 1.75; }
+.lex-collaboration-note { margin-block-start: 48px; padding-block-start: 32px; border-color: rgb(23 24 26 / 13%); }
+.lex-collaboration-note > div { padding-inline-end: 48px; }
+.lex-collaboration-note > div + div { padding-inline-start: 48px; border-color: rgb(23 24 26 / 13%); }
+.lex-collaboration-note .marketing-label { color: #4f46e5; }
+.lex-collaboration-note h3 { margin-block-start: 12px; font-size: 20px; font-weight: 650; }
+.lex-collaboration-note > div > p:last-child { color: #61646a; font-size: 13px; line-height: 1.75; }
+
+.lex-capabilities { padding-block: 104px; background: #fafaf9; }
+.lex-capabilities-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); align-items: end; gap: 56px; }
+.lex-capabilities-heading h2 { max-inline-size: 700px; margin-block-start: 20px; font-size: clamp(34px, 3.6vw, 50px); font-weight: 620; line-height: 1.2; letter-spacing: -.045em; }
+.lex-capabilities-heading > p { color: #61646a; font-size: 14px; line-height: 1.85; }
+.lex-capability-list { margin-block-start: 52px; border-color: rgb(23 24 26 / 20%); }
+.lex-capability-list article { grid-template-columns: 48px 220px minmax(0, 1fr) 160px; gap: 28px; padding: 26px 12px; border-color: rgb(23 24 26 / 11%); transition: background-color 180ms ease-out; }
+.lex-capability-list article:hover { background: #f2f2f0; }
+.lex-capability-list article > .lex-mono:first-child { color: #4f46e5; }
+.lex-capability-list h3 { font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
+.lex-capability-list p { color: #5c5f64; font-size: 14px; line-height: 1.75; }
+.lex-capability-meta { justify-self: end; color: #75787d; font-size: 9px; text-align: end; }
+.lex-home .marketing-memory-note { margin-block-start: 26px; color: #6d7075; font-size: 11px; text-align: start; }
+.lex-cta { padding-block: 68px; background: #1b1c1e; color: #f5f5f3; }
+.lex-cta .marketing-container { gap: 56px; }
+.lex-cta .lex-mono { color: #a9abad; }
+.lex-cta h2 { max-inline-size: 740px; margin-block-start: 16px; font-size: clamp(32px, 3.5vw, 48px); font-weight: 580; letter-spacing: -.04em; }
+.lex-cta p:last-child { color: #b9bbbd; font-size: 12px; }
+.lex-home .marketing-button-light { min-inline-size: 168px; background: #f5f5f3; color: #1b1c1e; }
+.lex-home .marketing-button-light:hover { background: #ffffff; }
+
+.marketing-footer { background: #151618; }
+.marketing-footer .footer-main, .marketing-footer .footer-note { max-inline-size: 1440px; padding-inline: 64px; }
+.marketing-footer .footer-main { padding-block: 36px; }
+.marketing-footer .footer-brand p, .marketing-footer .footer-note { font-size: 12px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lex-diagnostic { animation: lex-instrument-enter 480ms cubic-bezier(.16, 1, .3, 1) both; }
+  .lex-signal-field span:nth-child(3n) { animation: lex-signal-pulse 3.6s ease-in-out infinite; }
+  .lex-signal-field span:nth-child(6n) { animation-delay: 1.2s; }
+  .lex-diagnostic-criteria i { animation: lex-bar-enter 520ms cubic-bezier(.16, 1, .3, 1) both; transform-origin: left; }
+}
+@keyframes lex-instrument-enter { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes lex-signal-pulse { 0%, 100% { opacity: .38; } 50% { opacity: 1; } }
+@keyframes lex-bar-enter { from { transform: scaleX(.2); opacity: .3; } to { transform: scaleX(1); opacity: 1; } }
+
+@media (max-width: 1199px) {
+  .marketing-site-header .header-inner, .lex-home .marketing-container, .marketing-footer .footer-main, .marketing-footer .footer-note { padding-inline: 40px; }
+  .lex-hero-grid { grid-template-columns: minmax(0, .82fr) minmax(480px, 1.18fr); gap: 40px; }
+  .lex-hero h1 { font-size: clamp(50px, 5.5vw, 66px); }
+  .lex-report-board { grid-template-columns: 200px minmax(0, 1fr); }
+  .lex-report-action { grid-column: 1 / -1; border-block-start: 1px solid #e1e1de; border-inline-start: 0; }
+  .lex-report-action ol { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .lex-report-action li { grid-template-columns: 24px minmax(0, 1fr); border-block-end: 0; }
+  .lex-capability-list article { grid-template-columns: 40px 180px minmax(0, 1fr); }
+  .lex-capability-meta { display: none; }
+}
+@media (max-width: 900px) {
+  .lex-hero-grid { grid-template-columns: 1fr; gap: 32px; min-block-size: 0; padding-block: 64px 40px; }
+  .lex-hero-copy { max-inline-size: 680px; }
+  .lex-hero h1 { max-inline-size: 680px; font-size: clamp(52px, 9vw, 72px); }
+  .lex-hero .marketing-hero-description { max-inline-size: 600px; }
+  .lex-hero-visual { inline-size: 100%; max-inline-size: 680px; padding-inline: 20px; }
+  .lex-process-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: 24px; }
+  .lex-process-rail > div:nth-child(3) { border-inline-start: 0; border-block-start: 1px solid rgb(23 24 26 / 10%); }
+  .lex-process-rail > div:nth-child(4) { border-block-start: 1px solid rgb(23 24 26 / 10%); }
+  .lex-section-intro, .lex-capabilities-heading { grid-template-columns: 1fr; align-items: start; gap: 24px; }
+  .lex-section-intro > p, .lex-capabilities-heading > p { max-inline-size: 620px; }
+  .lex-capability-list article { grid-template-columns: 40px 160px minmax(0, 1fr); gap: 20px; }
+}
+@media (max-width: 720px) {
+  .marketing-site-header, .marketing-site-header .header-inner { block-size: 68px; }
+  .marketing-site-header .header-inner { padding-inline: 20px; }
+  .marketing-nav-links { background: rgb(250 250 249 / 98%); }
+  .lex-home .marketing-container, .marketing-footer .footer-main, .marketing-footer .footer-note { padding-inline: 20px; }
+  .lex-hero-grid { padding-block: 48px 32px; }
+  .lex-hero h1 { margin-block-start: 22px; font-size: clamp(44px, 12vw, 62px); letter-spacing: -.06em; }
+  .lex-hero h1 span::after { margin-block-start: 20px; }
+  .lex-hero .marketing-hero-description { margin-block-start: 24px; font-size: 16px; }
+  .lex-hero .marketing-scope { margin-block-start: 36px; }
+  .lex-hero-visual { padding: 16px 0 32px; }
+  .lex-signal-field { inset: -16px -20px 0; }
+  .lex-evidence-pin { display: none; }
+  .lex-diagnostic-header, .lex-diagnostic-overview { padding: 20px; }
+  .lex-diagnostic-meta { padding-inline: 20px; }
+  .lex-diagnostic-overview { grid-template-columns: 120px minmax(0, 1fr); gap: 20px; }
+  .lex-diagnostic-score { padding-inline-end: 18px; }
+  .lex-diagnostic-score strong { font-size: 50px; }
+  .lex-diagnostic-evidence { margin-inline: 20px; }
+  .lex-diagnostic-next { grid-template-columns: 96px minmax(0, 1fr) auto; padding: 16px 20px; }
+  .lex-process-rail { margin-block-end: 48px; }
+  .lex-process-rail > div { padding: 18px 14px; }
+  .lex-report-section, .lex-capabilities { padding-block: 64px; }
+  .lex-section-intro h2, .lex-capabilities-heading h2 { font-size: 36px; }
+  .lex-report-board { grid-template-columns: 1fr; margin-block-start: 40px; }
+  .lex-report-score { padding: 26px 24px; }
+  .lex-report-score dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+  .lex-report-context, .lex-report-action { padding: 26px 24px; }
+  .lex-report-action { grid-column: auto; }
+  .lex-report-action ol { grid-template-columns: 1fr; gap: 0; }
+  .lex-report-action li { border-block-end: 1px solid #e1e1de; }
+  .lex-collaboration-note { grid-template-columns: 1fr; gap: 24px; }
+  .lex-collaboration-note > div, .lex-collaboration-note > div + div { padding-inline: 0; }
+  .lex-collaboration-note > div + div { padding-block-start: 24px; }
+  .lex-capability-list { margin-block-start: 36px; }
+  .lex-capability-list article { grid-template-columns: 32px minmax(0, 1fr); gap: 8px 16px; padding: 22px 8px; }
+  .lex-capability-list article > p { grid-column: 2; }
+  .lex-capability-list h3 { font-size: 18px; }
+  .lex-cta { padding-block: 52px; }
+  .lex-cta .marketing-container { align-items: flex-start; }
+  .lex-home .marketing-button-light { inline-size: 100%; }
+}
+@media (max-width: 420px) {
+  .lex-hero h1 { font-size: 43px; }
+  .lex-hero .marketing-hero-actions { align-items: stretch; flex-direction: column; gap: 8px; }
+  .lex-home .marketing-button-primary { inline-size: 100%; }
+  .lex-home .marketing-text-link { justify-content: center; }
+  .lex-diagnostic-header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .lex-diagnostic-meta span:nth-child(2) { display: none; }
+  .lex-diagnostic-overview { grid-template-columns: 1fr; }
+  .lex-diagnostic-score { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 0 0 18px; border-inline-end: 0; border-block-end: 1px solid #e4e4e1; }
+  .lex-diagnostic-score strong { grid-row: 1 / 3; grid-column: 2; }
+  .lex-diagnostic-score > p:last-child { margin: 4px 0 0; }
+  .lex-diagnostic-next { grid-template-columns: 1fr auto; }
+  .lex-diagnostic-next .lex-mono { grid-column: 1 / -1; }
+  .lex-process-rail { grid-template-columns: 1fr; }
+  .lex-process-rail > div + div, .lex-process-rail > div:nth-child(3) { border-inline-start: 0; border-block-start: 1px solid rgb(23 24 26 / 10%); }
+  .lex-report-score dl { grid-template-columns: 1fr; }
+  .lex-report-column-head { align-items: flex-start; flex-direction: column; }
+}

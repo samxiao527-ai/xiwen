@@ -29,6 +29,15 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
   const rootRef = useRef<HTMLDivElement>(null);
   const navigationId = useRef(0);
   const isPaper1 = report.assessmentType === 'paper1';
+
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 821px) and (max-width: 1180px)');
+    const syncViewToViewport = () => setMobileView(query.matches ? 'essay' : 'feedback');
+    syncViewToViewport();
+    query.addEventListener('change', syncViewToViewport);
+    return () => query.removeEventListener('change', syncViewToViewport);
+  }, []);
+
   const model = useMemo(
     () => buildWorkspaceResponse(report, gradingInput, activeResponse),
     [report, gradingInput, activeResponse],

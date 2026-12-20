@@ -587,7 +587,6 @@ function qaReply(result: QaResult, state: ExecutionState): ChatDecision {
     structured: {
       qa: {
         kind: result.kind,
-        thinking: result.thinking ?? [],
         claims: result.claims,
       },
     },

@@ -110,7 +110,7 @@ export async function answerQuestion(
     }));
     if (!reportContext && !reflectionContext) assertFreeQaOutput(claims);
     guardGeneratedText(JSON.stringify(candidate), [...samples.values()]);
-    return finish({ kind: 'answer', message: '', thinking: candidate.thinking ?? [], claims, usage }, input, dependencies);
+    return finish({ kind: 'answer', message: '', claims, usage }, input, dependencies);
   } catch (error) {
     if (error instanceof FreeQaDeniedError) throw error;
     return finish({
@@ -174,7 +174,6 @@ async function finish(
   input: { userId: string; conversationId?: string; question: string },
   dependencies: QaDependencies,
 ): Promise<QaResult> {
-  const normalized = { ...result, thinking: result.thinking ?? [] };
-  const saved = await dependencies.save({ ...input, result: normalized });
-  return { ...normalized, ...saved };
+  const saved = await dependencies.save({ ...input, result });
+  return { ...result, ...saved };
 }

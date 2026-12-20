@@ -39,6 +39,8 @@ function ReportList({ reports, activeId, onOpen }: { reports: ReportSummary[]; a
 export function ReportHistory({ reports, activeId }: { reports: ReportSummary[]; activeId?: string }) {
   const { open, setOpen, isMobile } = useProductHistory();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const restoreToggleFocus = useRef(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -47,23 +49,34 @@ export function ReportHistory({ reports, activeId }: { reports: ReportSummary[];
     if ((!isMobile || !open) && dialog.open) dialog.close();
   }, [isMobile, open]);
 
+  useEffect(() => {
+    if (isMobile || !restoreToggleFocus.current) return;
+    sidebarRef.current?.querySelector<HTMLButtonElement>('.sidebar-icon-button[aria-expanded]')?.focus();
+    restoreToggleFocus.current = false;
+  }, [isMobile, open]);
+
+  function setDesktopOpen(nextOpen: boolean) {
+    restoreToggleFocus.current = true;
+    setOpen(nextOpen);
+  }
+
   return (
     <>
       {!isMobile ? (
-        <aside className={`report-history-sidebar${open ? '' : ' is-collapsed'}`} id="report-history-sidebar" aria-label="历史报告">
+        <aside ref={sidebarRef} className={`report-history-sidebar${open ? '' : ' is-collapsed'}`} id="report-history-sidebar" aria-label="历史报告">
           {open ? (
             <>
               <div className="sidebar-heading">
                 <span>历史报告</span>
                 <span className="sidebar-actions">
                   <Link className="sidebar-icon-button" href="/reports/new" aria-label="新建详细报告" title="新建详细报告"><Plus size={16} aria-hidden="true" /></Link>
-                  <button type="button" className="sidebar-icon-button" aria-label="收起历史" title="收起历史" aria-expanded="true" onClick={() => setOpen(false)}><PanelRightClose size={17} aria-hidden="true" /></button>
+                  <button type="button" className="sidebar-icon-button" aria-label="收起历史" title="收起历史" aria-expanded="true" onClick={() => setDesktopOpen(false)}><PanelRightClose size={17} aria-hidden="true" /></button>
                 </span>
               </div>
               <ReportList reports={reports} activeId={activeId} />
             </>
           ) : (
-            <button type="button" className="sidebar-icon-button" aria-label="展开历史" title="展开历史" aria-expanded="false" onClick={() => setOpen(true)}><ChevronRight size={18} aria-hidden="true" /></button>
+            <button type="button" className="sidebar-icon-button" aria-label="展开历史" title="展开历史" aria-expanded="false" onClick={() => setDesktopOpen(true)}><ChevronRight size={18} aria-hidden="true" /></button>
           )}
         </aside>
       ) : (

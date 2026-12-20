@@ -153,10 +153,24 @@ export function ConversationSidebar({
   onToggle,
   onNewConversation,
 }: ConversationSidebarProps) {
+  const sidebarRef = useRef<HTMLElement>(null);
+  const restoreToggleFocus = useRef(false);
+
+  useEffect(() => {
+    if (!restoreToggleFocus.current) return;
+    sidebarRef.current?.querySelector<HTMLButtonElement>('.sidebar-icon-button[aria-expanded]')?.focus();
+    restoreToggleFocus.current = false;
+  }, [collapsed]);
+
+  function handleToggle() {
+    restoreToggleFocus.current = true;
+    onToggle();
+  }
+
   return (
-    <aside className={`conversation-sidebar${collapsed ? ' is-collapsed' : ''}`} id="conversation-sidebar" aria-label="历史对话">
+    <aside ref={sidebarRef} className={`conversation-sidebar${collapsed ? ' is-collapsed' : ''}`} id="conversation-sidebar" aria-label="历史对话">
       {collapsed ? (
-        <button type="button" className="sidebar-icon-button" aria-label="展开历史" title="展开历史" aria-expanded="false" onClick={onToggle}>
+        <button type="button" className="sidebar-icon-button" aria-label="展开历史" title="展开历史" aria-expanded="false" onClick={handleToggle}>
           <ChevronRight size={18} aria-hidden="true" />
         </button>
       ) : (
@@ -167,7 +181,7 @@ export function ConversationSidebar({
               <button type="button" className="sidebar-icon-button" aria-label="开始新对话" title="新建会话" onClick={onNewConversation}>
                 <Plus size={16} aria-hidden="true" />
               </button>
-              <button type="button" className="sidebar-icon-button" aria-label="收起历史" title="收起历史" aria-expanded="true" onClick={onToggle}>
+              <button type="button" className="sidebar-icon-button" aria-label="收起历史" title="收起历史" aria-expanded="true" onClick={handleToggle}>
                 <PanelRightClose size={17} aria-hidden="true" />
               </button>
             </span>

@@ -66,3 +66,51 @@
   .report-history-sidebar, .product-nav { display: none !important; }
   .report-detail-shell { display: block; }
 }
+
+
+/* Unified application navigation and workspace rhythm */
+.marketing-site-header:has(.product-nav) { border-block-end-color: var(--color-border); background: rgb(250 250 249 / 92%); }
+.marketing-site-header:has(.product-nav) .header-inner { max-inline-size: none; padding-inline: 24px; gap: 16px; }
+.marketing-site-header:has(.product-nav) .lexora-logo { inline-size: 112px; block-size: 32px; }
+.marketing-site-header:has(.product-nav) .brand { gap: 10px; }
+.product-nav { gap: 20px; margin-inline-start: 20px; }
+.product-nav__modes { gap: 3px; padding: 3px; border: 0; border-radius: 8px; background: #efefed; }
+.product-nav__modes a { min-block-size: 40px; padding: 7px 15px; border-radius: 6px; color: var(--color-text-secondary); font-size: 13px; font-weight: 550; }
+.product-nav__modes a[aria-current="page"] { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 3px rgb(25 26 28 / 8%); }
+.product-nav__modes a[aria-current="page"]::before { content: ""; inline-size: 5px; block-size: 5px; margin-inline-end: 7px; border-radius: 50%; background: var(--color-brand); }
+.product-history-trigger { min-block-size: 40px; border-radius: 6px; font-size: 13px; }
+.product-history-trigger:hover, .product-history-trigger[aria-expanded="true"] { border-color: var(--color-border); background: var(--color-surface); color: var(--color-text); }
+.chat-body > .conversation-sidebar { border-inline-start-color: var(--color-border); }
+.report-new-main { padding-block: 48px 80px; }
+.report-new-header { margin-block-end: 32px; padding-block-end: 28px; border-block-end: 1px solid var(--color-border); }
+.report-new-header h1 { margin-block: 12px; font-size: clamp(32px, 3.5vw, 44px); }
+.report-new-header > p:last-child { max-inline-size: 680px; font-size: 15px; }
+.report-history-sidebar { flex-basis: 288px; inline-size: 288px; padding: 16px 12px; background: #f4f4f2; }
+.report-history-item { padding: 13px 12px; border-radius: 6px; }
+.report-history-item[aria-current="page"] { border-color: var(--ui-color-brand-200); background: var(--color-brand-soft); }
+.report-history-item__title { font-size: 13px; font-weight: 550; }
+.report-history-item__meta { font-family: var(--ui-font-mono); font-size: 10px; }
+.report-history-item__status { border-radius: 4px; }
+.report-detail-shell .report-shell--workspace { inline-size: min(1680px, calc(100% - 48px)); max-inline-size: 1680px; padding-block: 32px 64px; }
+
+@media (max-width: 720px) {
+  .marketing-site-header:has(.product-nav) .header-inner { padding-inline: 12px; gap: 8px; }
+  .marketing-site-header:has(.product-nav) .brand::before { content: ""; display: block; inline-size: 28px; block-size: 28px; background: url('/brand/lexora-mark.svg') center / contain no-repeat; }
+  .marketing-site-header:has(.product-nav) .lexora-logo { display: none; }
+  .marketing-site-header:has(.product-nav) .course-menu { display: none; }
+  .product-nav { gap: 6px; margin-inline-start: 0; }
+  .product-nav__modes { gap: 1px; padding: 2px; }
+  .product-nav__modes a { min-inline-size: 44px; min-block-size: 44px; padding-inline: 7px; font-size: 12px; }
+  .product-nav__modes a[aria-current="page"]::before { display: none; }
+  .product-nav__actions { gap: 1px; }
+  .product-history-trigger { min-inline-size: 44px; min-block-size: 44px; padding-inline: 6px; }
+  .user-menu-trigger { padding-inline: 2px; }
+  .report-new-main { padding: 32px 16px 56px; }
+  .report-new-header { margin-block-end: 24px; padding-block-end: 22px; }
+  .report-detail-shell .report-shell--workspace { inline-size: calc(100% - 24px); padding-block: 20px 48px; }
+}
+@media (max-width: 380px) {
+  .product-nav__modes a { padding-inline: 5px; font-size: 11px; }
+  .product-history-trigger { min-inline-size: 44px; }
+  .marketing-site-header:has(.product-nav) .header-inner { padding-inline: 8px; gap: 4px; }
+}

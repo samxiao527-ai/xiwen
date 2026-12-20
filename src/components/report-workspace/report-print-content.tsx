@@ -73,7 +73,7 @@ export function ReportPrintContent({ report, input, title }: {
             <section className="report-print__coach">
               <h3>教练先说问题</h3>
               <p>{model.suggestions[0]?.suggestion.problem ?? '当前应答没有需要优先指出的结构性问题。'}</p>
-              <p><strong>下次注意：</strong>{report.nextTime}</p>
+              <p>下次注意：{report.nextTime}</p>
             </section>
             <div className="report-print__criteria">
               {response.criteria.map((criterion) => (
@@ -86,7 +86,7 @@ export function ReportPrintContent({ report, input, title }: {
                     ) : <p className="report-print__evidence">被分析原文引证：旧报告未保存原文引证。</p>
                   ) : null}
                   <p className="report-print__evidence">学生稿引证 · 第 {criterion.essayEvidence.paragraph} 段：“{criterion.essayEvidence.excerpt}”</p>
-                  {criterion.strengths.length ? <p><strong>亮点：</strong>{criterion.strengths.join('；')}</p> : null}
+                  {criterion.strengths.length ? <p>亮点：{criterion.strengths.join('；')}</p> : null}
                   <div className="citation-links">
                     {criterion.citations.map((item) => (
                       <button type="button" tabIndex={-1} key={item.chunkId}>{citationLabel(item)}</button>
@@ -112,7 +112,7 @@ export function ReportPrintContent({ report, input, title }: {
                       ) : model.paragraphs[anchor.suggestion.paragraph - 1] ? (
                         <p>对应学生稿：{model.paragraphs[anchor.suggestion.paragraph - 1].text}</p>
                       ) : <p>对应段落学生稿暂不可用。</p>}
-                      <p><strong>具体改法：</strong>{anchor.suggestion.action}</p>
+                      <p>具体改法：{anchor.suggestion.action}</p>
                     </li>
                   ))}
                 </ol>

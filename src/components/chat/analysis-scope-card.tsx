@@ -32,7 +32,7 @@ export function AnalysisScopeCard({
   return (
     <section className="analysis-scope-card" aria-label="分析范围确认">
       <p>
-        本次将逐篇阅读 <strong className="scope-count">{essayCount}</strong> 篇作文（{fromDate} 至 {toDate}，
+        本次将逐篇阅读 {essayCount} 篇作文（{fromDate} 至 {toDate}，
         截至 {new Date(asOf).toLocaleString('zh-CN', { hour12: false })}）。以下清单固定本次分析的稿件快照，
         确认后新提交的稿件不会混入，也不读取未保存的临时输入。
       </p>

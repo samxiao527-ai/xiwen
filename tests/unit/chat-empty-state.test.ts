@@ -11,7 +11,10 @@ describe('ChatEmptyState', () => {
     expect(html).toContain('data-pulse="0"');
     expect(html.match(/class="matrix-tile /g)).toHaveLength(6);
     expect(html.match(/class="example-prompt"/g)).toHaveLength(4);
-    expect(html).toContain('今天想解决什么写作问题？');
+    expect(html).toContain('从文本开始，建立可验证的修改路径。');
+    expect(html).toContain('RUBRIC LINKED');
+    expect(html).toContain('EVIDENCE MAPPED');
+    expect(html).toContain('VERSION READY');
     expect(html).not.toContain('展开全部能力');
     expect(html).not.toContain('chat-capability-details');
   });

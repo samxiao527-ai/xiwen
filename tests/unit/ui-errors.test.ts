@@ -59,7 +59,7 @@ describe('任务阶段中文名', () => {
     ['report_pending', '已保存稿件，等待评分'],
     ['auto_retry', '评分较慢，正在自动重试'],
     ['revision_saved', '稿件已保存'],
-    ['snapshot_ready', '分析范围已固定'],
+    ['snapshot_ready', '已确认本次分析的作文范围'],
     ['complete', '已完成'],
   ])('%s 映射为中文', (stage, expected) => {
     expect(taskStageLabel(stage)).toBe(expected);

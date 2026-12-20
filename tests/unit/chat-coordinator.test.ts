@@ -80,7 +80,6 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
       citations: [{ chunkId: 'k1', sourceId: 's1', title: '官方指南', pageStart: 12, pageEnd: 12, excerpt: '作者意图……', kind: 'official_guide' as const }],
     }],
     paragraphFeedback: null,
-    thinking: ['先确定段落论证重点。'],
     conversationId: 'conv-1',
     messageId: 'm-1',
   }));
@@ -198,10 +197,8 @@ describe('聊天协调 · 能力介绍与答疑', () => {
     expect(fns.answerQuestion).toHaveBeenCalledOnce();
     expect(fns.answerQuestion.mock.calls[0][0]).toMatchObject({ userId: 'user-1', conversationId: 'conv-1' });
     if (decision.kind === 'reply') {
-      expect(decision.structured?.qa).toMatchObject({
-        kind: 'answer',
-        thinking: ['先确定段落论证重点。'],
-      });
+      expect(decision.structured?.qa).toMatchObject({ kind: 'answer' });
+      expect(decision.structured?.qa).not.toHaveProperty('thinking');
       expect((decision.structured?.qa as { claims: Array<{ citations: unknown[] }> }).claims[0].citations).toHaveLength(1);
     }
   });

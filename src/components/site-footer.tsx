@@ -11,7 +11,7 @@ export function SiteFooter() {
       <div className="footer-main">
         <div className="footer-brand">
           <LexoraLogo dark={!isLoginPage} />
-          <p>Lexora 旗下 IB 中文 A 学习助手</p>
+          <p>Lexora 旗下 IB 中文 A 写作反馈与学习分析系统</p>
         </div>
         <nav className="footer-legal" aria-label="法律与隐私">
           <a href="/privacy">隐私政策</a>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answerQuestion, REFUSAL_MESSAGE, type QaDependencies } from '@/lib/qa/service';
+import { buildQaPrompt, buildReportFollowupPrompt, QA_SYSTEM_PROMPT } from '@/lib/qa/prompt';
 import type { KnowledgeChunk } from '@/lib/knowledge/types';
 
 const chunk: KnowledgeChunk = {
@@ -294,22 +295,43 @@ describe('按需检索与出处', () => {
     expect(onStage).toHaveBeenCalledWith('retrieving', 'completed');
   });
 
-  it('保留本次生成的思考摘要，非法摘要降级但不影响回答', async () => {
-    const generate: QaDependencies['generate'] = async () => ({
-      thinking: ['先区分作者选择与表达效果，再决定回答顺序。'],
-      claims: commonSenseCandidate.claims,
-    });
+  it('忽略旧模型候选中的思考摘要，不返回或保存 thinking', async () => {
+    const saveLegacy = vi.fn(async ({ conversationId }: Parameters<QaDependencies['save']>[0]) => ({
+      conversationId: conversationId ?? 'conversation-1',
+      messageId: 'message-1',
+    }));
     const answered = await answerQuestion(
       { userId: 'u1', question: '作者意图怎么分析？' },
-      { ...base, generate },
+      {
+        ...base,
+        save: saveLegacy,
+        generate: async () => ({
+          thinking: ['先区分作者选择与表达效果，再决定回答顺序。'],
+          claims: commonSenseCandidate.claims,
+        }),
+      },
     );
-    expect(answered.thinking).toEqual(['先区分作者选择与表达效果，再决定回答顺序。']);
 
-    const invalid = await answerQuestion(
-      { userId: 'u1', question: '作者意图怎么分析？' },
-      { ...base, generate: async () => ({ thinking: [null], claims: commonSenseCandidate.claims }) },
-    );
-    expect(invalid.kind).toBe('answer');
-    expect(invalid.thinking).toEqual([]);
+    expect(answered.kind).toBe('answer');
+    expect(answered).not.toHaveProperty('thinking');
+    expect(saveLegacy).toHaveBeenCalledOnce();
+    expect(saveLegacy.mock.calls[0][0].result).not.toHaveProperty('thinking');
+  });
+});
+
+describe('答疑输出契约', () => {
+  it('系统提示与问题提示只要求 claims，不要求思考摘要', () => {
+    const questionPrompt = buildQaPrompt('作者意图怎么分析？');
+    const followupPrompt = buildReportFollowupPrompt('这段建议怎么落实？', {
+      title: '作文报告',
+      essayText: '学生作文',
+      report: { totalScore: 15 },
+    });
+
+    for (const prompt of [QA_SYSTEM_PROMPT, questionPrompt, followupPrompt]) {
+      expect(prompt).not.toMatch(/thinking|思考摘要/);
+    }
+    expect(questionPrompt).toContain('请输出 claims');
+    expect(followupPrompt).toContain('请输出 claims');
   });
 });
