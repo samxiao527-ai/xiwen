@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicEnvOrNull } from './env';
 import { createSupabaseAdminClient } from './admin';
+import { isAuthBypassHost } from '@/lib/auth-bypass-shared';
 import { checkApiRateLimit, RateLimitUnavailableError, type ApiRateCategory } from '@/lib/api-rate-limit';
 
 export async function updateSession(request: NextRequest) {
@@ -28,6 +29,13 @@ export async function updateSession(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
+  if (!user && !path.startsWith('/api/') && isAuthBypassHost(request.headers.get('host'))) {
+    const bypassUrl = request.nextUrl.clone();
+    bypassUrl.pathname = '/auth/dev-bypass';
+    bypassUrl.search = '';
+    bypassUrl.searchParams.set('next', `${path}${request.nextUrl.search}`);
+    return NextResponse.redirect(bypassUrl);
+  }
   if (!user && !path.startsWith('/api/')) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';

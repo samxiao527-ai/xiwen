@@ -100,6 +100,8 @@ function createFakeStore() {
       if (!row || row.userId !== userId) throw new TaskNotFoundError();
       if (row.status !== 'failed') throw new InvalidTaskTransitionError('只有失败的任务可以重试');
       row.status = 'pending';
+      // 与 store.ts 一致：重试把 stage 重置为进行中状态，不沿用失败前旧 stage。
+      row.stage = 'queued';
       row.error = null;
       row.attemptCount = 0;
       row.result = { ...(row.result ?? {}), _retryCount: 0 };
@@ -218,10 +220,35 @@ describe('通用任务执行器', () => {
     expect(failed.result).toMatchObject({ unit0: 0 });
 
     const retried = await retryTask(created.id, 'user-1', deps(store, handler));
-    expect(retried).toMatchObject({ status: 'pending', completedUnits: 1, attemptCount: 0, result: { _retryCount: 0 } });
+    expect(retried).toMatchObject({ status: 'pending', completedUnits: 1, attemptCount: 0, stage: 'queued', result: { _retryCount: 0 } });
     const resumed = await runNextTaskUnit(created.id, 'user-1', deps(store, handler));
     expect(resumed).toMatchObject({ status: 'running', completedUnits: 2, stage: 'stage-1' });
     expect(handler.executeUnit.mock.calls.map((call) => call[1])).toEqual([0, 1, 1]);
+  });
+
+  it('重试把 stage 重置为进行中状态，不沿用失败前的旧 stage 文案', async () => {
+    const { store } = createFakeStore();
+    const handler = createFakeHandler();
+    handler.executeUnit
+      .mockImplementationOnce(async () => ({ stage: 'stage-0', result: { unit0: 0 } }))
+      .mockRejectedValueOnce(new Error('评分引用核验失败'));
+    const created = await createTask(gradingArgs, deps(store, handler));
+    await runNextTaskUnit(created.id, 'user-1', deps(store, handler));
+    const failed = await runNextTaskUnit(created.id, 'user-1', deps(store, handler));
+    expect(failed).toMatchObject({ status: 'failed', stage: 'stage-0' });
+
+    const retried = await retryTask(created.id, 'user-1', deps(store, handler));
+    expect(retried).toMatchObject({ status: 'pending', stage: 'queued', completedUnits: 1 });
+  });
+
+  it('长任务超过 30 个单元仍可持续推进，无 30 单元封顶', async () => {
+    const { store } = createFakeStore();
+    const handler = createFakeHandler(102);
+    const created = await createTask(gradingArgs, deps(store, handler));
+    for (let unit = 1; unit <= 35; unit += 1) {
+      const task = await runNextTaskUnit(created.id, 'user-1', deps(store, handler));
+      expect(task).toMatchObject({ status: 'running', completedUnits: unit, totalUnits: 102 });
+    }
   });
 
   it('评分超时置回 pending，30 秒退避后从原单元自动恢复', async () => {

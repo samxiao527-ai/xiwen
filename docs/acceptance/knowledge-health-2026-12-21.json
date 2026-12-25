@@ -1,0 +1,58 @@
+{
+  "command": "tsx --conditions=react-server scripts/knowledge-health.ts --env test",
+  "executedAt": "2026-12-21T23:13:32+08:00",
+  "database": "http://127.0.0.1:54321（本地 Supabase，env=.env.test，安全红线校验通过）",
+  "status": "degraded",
+  "totalChunks": 300,
+  "totalEmbedded": 3,
+  "embeddingCoverage": 0.01,
+  "sources": [
+    {
+      "sourceId": "integration-source",
+      "title": "集成测试资料",
+      "chunks": 1,
+      "withEmbeddings": 0,
+      "kinds": { "official_rubric": 0, "official_guide": 0, "textbook": 1, "sample": 0 },
+      "embeddingCoverage": 0
+    },
+    {
+      "sourceId": "official-langlit-2021",
+      "title": "语言A：语言与文学指南（2021 年首次评估）",
+      "chunks": 154,
+      "withEmbeddings": 0,
+      "kinds": { "official_rubric": 8, "official_guide": 146, "textbook": 0, "sample": 0 },
+      "embeddingCoverage": 0
+    },
+    {
+      "sourceId": "paper1-guide-2025",
+      "title": "IBDP 中文 A 语言与文学试卷一非文学文本分析写作指导",
+      "chunks": 142,
+      "withEmbeddings": 0,
+      "kinds": { "official_rubric": 0, "official_guide": 0, "textbook": 116, "sample": 26 },
+      "embeddingCoverage": 0
+    },
+    {
+      "sourceId": "retrieval-source",
+      "title": "检索测试",
+      "chunks": 3,
+      "withEmbeddings": 3,
+      "kinds": { "official_rubric": 0, "official_guide": 0, "textbook": 2, "sample": 1 },
+      "embeddingCoverage": 1
+    }
+  ],
+  "fixedQuery": "Paper 2 Criterion C 满分与评分要求",
+  "top6": [
+    { "id": "rubric-2021-paper2-A", "kind": "official_rubric", "similarity": null, "pageStart": 58, "pageEnd": 59 },
+    { "id": "rubric-2021-paper2-B", "kind": "official_rubric", "similarity": null, "pageStart": 59, "pageEnd": 60 },
+    { "id": "rubric-2021-paper2-C", "kind": "official_rubric", "similarity": null, "pageStart": 60, "pageEnd": 61 },
+    { "id": "rubric-2021-paper2-D", "kind": "official_rubric", "similarity": null, "pageStart": 61, "pageEnd": 62 }
+  ],
+  "top6Note": "top6 来自运行时降级路径（embedding 服务 402 缺额 → 直接读取锁定评分标准），similarity 为 null，非向量检索结果。",
+  "exit": "非零；知识库未就绪（正式资料已入库但 embedding 覆盖率 0.01，检索降级）",
+  "embeddingBlocked": {
+    "blocked": true,
+    "reason": "SILICONFLOW_API_KEY 有效但账户余额不足：embedding 接口返回 HTTP 402 code 30001（account balance is insufficient）。且 SiliconFlow 已自 2026-08-14 下线 /user/info 余额接口（返回 code 20092），官方无替代 API；新余额预检自动改用最小请求探针，同样命中缺额并被阻断。",
+    "needed": "充值 SiliconFlow 余额或更换有效 key 后，运行 npm run knowledge:import（不带 --skip-embeddings）再复跑 npm run knowledge:health 留档；届时 status 应为 healthy 且 top6 为带相似度的向量检索结果。"
+  },
+  "importNote": "正式来源已以 --skip-embeddings 文本模式导入本地库：official-langlit-2021（107 页 OCR → 154 chunks，含 8 个锁定 rubric 块）+ paper1-guide-2025（141 页 OCR → 142 chunks）。旧测试源 integration-source / retrieval-source 为集成测试固件，未删除。embedding 待余额恢复后重导补齐。"
+}

@@ -35,17 +35,11 @@ vi.mock('@/lib/usage/service', async (importOriginal) => ({
 }));
 
 import { POST as chatRoute } from '@/app/api/chat/route';
-import {
-  commitReportCredit,
-  grantReportCredits,
-  reserveReportCredit,
-  type ReportCreditGrant,
-} from '@/lib/entitlements/service';
+// 历史反思只依赖本人报告，不再预置支付权益。
 
 let admin: SupabaseClient;
 let userId: string;
 let otherUserId: string;
-let userGrant: ReportCreditGrant;
 
 const ANCHOR = 'evidence:1:A:0';
 const FIRST_SOURCE = '第一篇原文唯一标记，绝不应进入第二篇反思';
@@ -114,7 +108,7 @@ async function seedReport(options: {
   level?: 'SL' | 'HL';
   assessmentType?: 'paper1' | 'paper2';
   status?: 'pending' | 'complete' | 'failed';
-  unlocked?: boolean;
+  // 历史报告不需要预置任何生成或支付权限。
 } = {}) {
   const ownerId = options.ownerId ?? userId;
   const level = options.level ?? 'HL';
@@ -150,11 +144,6 @@ async function seedReport(options: {
   }).select('id').single();
   if (reportError) throw reportError;
   const reportId = reportRow.id as string;
-  if (options.unlocked ?? true) {
-    if (ownerId !== userId) throw new Error('测试只为本人报告预置权益');
-    const reservation = await reserveReportCredit(userId, userGrant.orderId, `seed-${reportId}`);
-    await commitReportCredit(reservation.reservationId, reservation.attemptToken, reportId);
-  }
   return { reportId, essayId: essay.id as string, revisionId: revision.id as string, input, report };
 }
 
@@ -224,9 +213,7 @@ describe('Paper 1 学生解读后端（真实 Supabase，mock AI）', () => {
     if (second.error) throw second.error;
     otherUserId = second.data.user.id;
     authState.userId = userId;
-    userGrant = await grantReportCredits({
-      userId, orderId: `order-${crypto.randomUUID()}`, kind: 'bundle_8_reports_90d', totalCredits: 100, expiresAt: null,
-    });
+    // 不授予试点权限：本套件只验证既有报告的历史反思能力。
   });
 
   beforeEach(() => {
@@ -307,14 +294,13 @@ describe('Paper 1 学生解读后端（真实 Supabase，mock AI）', () => {
     await expectNoRequestSideEffects(requestId, otherUserId, before);
   });
 
-  it('未解锁报告返回 402 且不创建会话、消息或调用 AI', async () => {
-    const { reportId } = await seedReport({ unlocked: false });
-    const requestId = `reflection-locked-${crypto.randomUUID()}`;
-    const before = await conversationCount(userId);
+  it('无当前试点生成权限时，本人历史报告反思仍可使用', async () => {
+    const { reportId } = await seedReport();
+    const requestId = `reflection-revoked-${crypto.randomUUID()}`;
     const response = await chatRoute(post(reflectionBody(reportId, requestId)));
-    expect(response.status).toBe(402);
-    expect(await response.json()).toMatchObject({ code: 'payment_required' });
-    await expectNoRequestSideEffects(requestId, userId, before);
+    expect(response.status).toBe(200);
+    expect((await response.json()).message).toContain('你注意到了冷暖对比');
+    expect(generateQa).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -525,10 +511,10 @@ describe('Paper 1 学生解读后端（真实 Supabase，mock AI）', () => {
     });
 
     authState.userId = otherUserId;
-    await expect(service.listReportReflectionTurns(admin, otherUserId, target.reportId)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(service.listReportReflectionTurns(admin, otherUserId, target.reportId)).resolves.toEqual([]);
   });
 
-  it('只有完整答复才可重放，不完整请求记录仍须重新通过报告授权', async () => {
+  it('只有完整答复才可重放，不完整请求记录重新校验后返回冲突', async () => {
     const target = await seedReport();
     const requestId = `reflection-incomplete-${crypto.randomUUID()}`;
     const body = reflectionBody(target.reportId, requestId);
@@ -545,30 +531,29 @@ describe('Paper 1 学生解读后端（真实 Supabase，mock AI）', () => {
       },
     });
     expect(error).toBeNull();
-    await admin.from('report_credit_reservations').update({ status: 'released' }).eq('report_id', target.reportId).eq('user_id', userId);
-
     const response = await chatRoute(post({ ...body, conversationId }));
-    expect(response.status).toBe(402);
-    expect(await response.json()).toMatchObject({ code: 'payment_required' });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'client_request_conflict' });
     expect(generateQa).not.toHaveBeenCalled();
     const { count } = await admin.from('messages').select('id', { count: 'exact', head: true })
       .eq('conversation_id', conversationId).eq('client_request_id', requestId);
     expect(count ?? 0).toBe(1);
   });
 
-  it('NDJSON 错误事件保留 402 业务状态与代码且不产生副作用', async () => {
-    const { reportId } = await seedReport({ unlocked: false });
+  it('NDJSON 错误事件保留跨用户 404 与代码且不产生副作用', async () => {
+    const { reportId } = await seedReport();
+    authState.userId = otherUserId;
     const requestId = `reflection-ndjson-${crypto.randomUUID()}`;
-    const before = await conversationCount(userId);
+    const before = await conversationCount(otherUserId);
     const response = await chatRoute(post(reflectionBody(reportId, requestId), true));
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain(CHAT_NDJSON_MEDIA_TYPE);
     const events = (await response.text()).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(events).toContainEqual(expect.objectContaining({
-      type: 'error', status: 402, code: 'payment_required',
+      type: 'error', status: 404, code: 'report_not_found',
     }));
     expect(events.some((event) => event.type === 'final')).toBe(false);
-    await expectNoRequestSideEffects(requestId, userId, before);
+    await expectNoRequestSideEffects(requestId, otherUserId, before);
   });
 
   it('1000 条较旧普通 assistant 不会挤掉较新的合法批量解读', async () => {

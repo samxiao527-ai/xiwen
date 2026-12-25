@@ -19,6 +19,7 @@ interface AnchorBase {
 
 export interface EvidenceAnchor extends AnchorBase {
   kind: 'evidence';
+  displayIndex: number;
   criterion: CriterionReport;
 }
 
@@ -102,13 +103,14 @@ export function buildWorkspaceResponse(
     kind: 'evidence',
     responseIndex,
     itemIndex,
+    displayIndex: itemIndex,
     criterion,
     target: evidenceTarget(paragraphs, criterion.essayEvidence),
     sourceTarget: evidenceTarget(sourceParagraphs, criterion.sourceEvidence),
   })).sort((first, second) => (
     first.criterion.essayEvidence.paragraph - second.criterion.essayEvidence.paragraph
     || first.itemIndex - second.itemIndex
-  ));
+  )).map((anchor, displayIndex) => ({ ...anchor, displayIndex }));
 
   const suggestions = report.suggestions
     .map((suggestion, itemIndex) => ({ suggestion, itemIndex }))

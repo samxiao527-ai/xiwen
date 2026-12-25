@@ -8,7 +8,7 @@ import { chatRequestSchema, storedReflectionRequestSchema, type ChatDecision, ty
 import { findConversationIdByClientRequest, findReplay, getOrCreateConversation, loadRecentAttachments, loadRecentMessages, saveChatTurn, ConversationNotFoundError, type StoredMessage } from '@/lib/chat/service';
 import { getOwnedReportDetail } from '@/lib/grading/report-detail';
 import { buildWorkspaceResponse } from '@/lib/grading/report-workspace';
-import { ReportAccessError, requireReportAccess } from '@/lib/entitlements/service';
+import { PilotReportAccessError } from '@/lib/access/pilot';
 import { tryListMemories } from '@/lib/memory/service';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { serverErrorMetadata } from '@/lib/ui-errors';
@@ -80,8 +80,7 @@ async function executeReportReflection(
     // 没有完整答复时不属于重放：仍须重新授权并验证当前报告。
   }
 
-  // 报告授权与所有语义校验必须先于会话和消息写入。
-  await requireReportAccess(userId, reportId, admin);
+  // 历史反思只校验本人所有权，所有语义校验必须先于会话和消息写入。
   const detail = await getOwnedReportDetail(admin, userId, reportId);
   if (!detail) throw new ReflectionRequestError(404, 'report_not_found', '报告不存在或无权访问');
   if (detail.status !== 'complete' || !detail.report || !detail.gradingInput) {
@@ -149,7 +148,7 @@ async function executeReportReflection(
       : result.claims.map((claim) => claim.text).join('\n\n'),
     context: conversation.context,
     structured: {
-      qa: { kind: result.kind, thinking: result.thinking ?? [], claims: result.claims },
+      qa: { kind: result.kind, claims: result.claims },
     },
   };
   const saved = await saveChatTurn(admin, {
@@ -344,9 +343,8 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
         headers: error.retryAfterSeconds ? { 'Retry-After': String(error.retryAfterSeconds) } : undefined,
       });
     }
-    if (error instanceof ReportAccessError) {
-      if (error.code === 'not_found') return Response.json({ error: '报告不存在或无权访问' }, { status: 404 });
-      return Response.json({ error: '这份报告还未解锁。购买单篇报告或套餐后即可查看完整批改。', code: 'payment_required' }, { status: 402 });
+    if (error instanceof PilotReportAccessError) {
+      return Response.json({ error: '当前账号未加入机构试点，无法生成新的详细报告；历史报告与免费答疑仍可使用。', code: error.code }, { status: error.status });
     }
     if (error instanceof ReflectionRequestError) {
       return Response.json({ error: error.message, code: error.code }, { status: error.status });

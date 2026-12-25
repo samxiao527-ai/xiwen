@@ -2,18 +2,38 @@ import { readFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import { embedMany } from 'ai';
 import { chunkOcrPages, classifyPaper1Page, type OcrPage } from '../src/lib/knowledge/chunking';
-import { getEmbeddingDimensions, getEmbeddingModel } from '../src/lib/knowledge/embeddings';
+import { checkEmbeddingBalance, getEmbeddingDimensions, getEmbeddingModel } from '../src/lib/knowledge/embeddings';
 import { getLockedRubric } from '../src/lib/knowledge/rubrics';
 import type { KnowledgeChunk } from '../src/lib/knowledge/types';
-import { loadProjectEnv } from './env';
+import { assertLocalSupabase, loadProjectEnv, resolveEnvFile } from './env';
 
+// 数据安全：先读 .env.local 取 API key，再用所选环境文件覆写 Supabase 连接值。
+// 默认 .env.test（本地 Supabase 127.0.0.1:54321）；可用 --env <name> 或 ENV_FILE 显式选择。
 loadProjectEnv();
+loadProjectEnv(resolveEnvFile('.env.test'), { overwrite: true });
 const skipEmbeddings = process.argv.includes('--skip-embeddings');
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !serviceKey) throw new Error('缺少 NEXT_PUBLIC_SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY');
+assertLocalSupabase(url);
 if (!skipEmbeddings && !process.env.EMBEDDING_API_KEY && !process.env.SILICONFLOW_API_KEY) {
   throw new Error('生成 embedding 需要 SILICONFLOW_API_KEY（或 EMBEDDING_API_KEY）；仅验证文本入库可使用 --skip-embeddings');
+}
+if (!skipEmbeddings) {
+  // embedding 余额/配额预检：缺额或无法确认时报错退出并给出明确原因（SKIP_BALANCE_CHECK 可跳过）。
+  const balanceCheck = await checkEmbeddingBalance();
+  if (balanceCheck.status === 'insufficient') {
+    throw new Error(
+      `embedding 余额/配额不足，导入中止：${balanceCheck.reason}。` +
+      '请充值 SiliconFlow 余额或更换 SILICONFLOW_API_KEY；如确认风险可控可设 SKIP_BALANCE_CHECK=1 跳过。',
+    );
+  }
+  if (balanceCheck.status === 'unavailable') {
+    throw new Error(
+      `无法确认 embedding 余额/配额，导入中止：${balanceCheck.reason}。` +
+      '请检查网络与 SILICONFLOW_API_KEY；如确认风险可控可设 SKIP_BALANCE_CHECK=1 跳过。',
+    );
+  }
 }
 
 const admin = createClient(url, serviceKey);

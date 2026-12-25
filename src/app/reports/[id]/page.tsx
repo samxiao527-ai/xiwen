@@ -5,7 +5,6 @@ import { ReportView } from '@/components/report-view';
 import { StatusMessage } from '@/components/ui/status-message';
 import { requireUser } from '@/lib/auth';
 import { getOwnedReportDetail } from '@/lib/grading/report-detail';
-import { ReportAccessError, requireReportAccess } from '@/lib/entitlements/service';
 import { listReportReflectionTurns } from '@/lib/chat/service';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import '@/app/report-workspace.css';
@@ -17,24 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, user] = await Promise.all([params, requireUser()]);
   const admin = createSupabaseAdminClient();
-  // 付费闸门：完整 report_json 只能经此服务端授权路径读取（RLS 已禁止客户端直读）。
-  try {
-    await requireReportAccess(user.id, id);
-  } catch (error) {
-    if (error instanceof ReportAccessError) {
-      if (error.code === 'not_found') notFound();
-      return (
-        <main className="shell" id="content" tabIndex={-1}>
-          <h1>这份报告还未解锁</h1>
-          <StatusMessage tone="info">
-            购买单篇报告（99 元）或 90 天 8 篇套餐（699 元）后即可查看完整批改、导出与报告内追问。免费答疑仍可继续。
-          </StatusMessage>
-          <Link className="button button-primary" href="/chat">返回对话</Link>
-        </main>
-      );
-    }
-    throw error;
-  }
+  // 历史报告只校验本人所有权，不依赖当前试点生成权限；他人报告仍为 404。
   const detail = await getOwnedReportDetail(admin, user.id, id);
   if (!detail) notFound();
 

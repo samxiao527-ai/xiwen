@@ -1,6 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { requireReportAccess } from '@/lib/entitlements/service';
+// 历史对话与反思读取只使用本人所有权过滤，不依赖新报告生成权限。
 import {
   reportReflectionMessageSchema,
   storedReflectionRequestSchema,
@@ -482,7 +482,10 @@ export async function listReportReflectionTurns(
   userId: string,
   reportId: string,
 ): Promise<ReportReflectionTurn[]> {
-  // 单报告入口保持每次鉴权；批量复用发生在闸门之后，不改变原访问语义。
-  await requireReportAccess(userId, reportId, admin);
+  // 单报告入口每次校验本人所有权；撤销生成权限不影响既有反思读取。
+  const { data, error } = await admin.from('reports').select('id')
+    .eq('id', reportId).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!data) return [];
   return listReflectionTurnsForAuthorizedReports(admin, userId, [reportId]);
 }

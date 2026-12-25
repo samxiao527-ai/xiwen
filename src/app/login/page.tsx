@@ -7,8 +7,8 @@ import { getSupabasePublicEnvOrNull } from '@/lib/supabase/env';
 
 export const dynamic = 'force-dynamic';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ auth?: string; next?: string }> }) {
-  const [{ auth, next }, user] = await Promise.all([searchParams, getCurrentUser()]);
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ auth?: string; next?: string; view?: string }> }) {
+  const [{ auth, next, view }, user] = await Promise.all([searchParams, getCurrentUser()]);
   const destination = safeNext(next);
   if (user) redirect(destination);
 
@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="login-page shell" id="content" tabIndex={-1}>
-      <AuthPanel authMessage={authMessage} next={destination} configured={getSupabasePublicEnvOrNull() !== null} />
+      <AuthPanel authMessage={authMessage} next={destination} configured={getSupabasePublicEnvOrNull() !== null} initialView={view === 'register' ? 'register' : 'login'} />
     </main>
   );
 }

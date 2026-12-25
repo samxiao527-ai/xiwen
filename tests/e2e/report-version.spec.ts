@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import { sampleReport as paper1Sample } from '@/lib/sample-report';
 import {
-  adminClient, bindReportCredit, createStudent, deleteStudent, grantReportCredits, login, sampleReport,
+  adminClient, createStudent, deleteStudent, grantPilotAccess, login, sampleReport,
 } from './helpers';
 
 async function insertRevision(essayId: string, userId: string, revisionNumber: number, input: GradingInput) {
@@ -63,8 +63,7 @@ test('locked 旧报告的唯一分数和正文标记不进入当前报告 HTML �
     const oldReport = { ...sampleReport(student.id), totalScore: 29, nextTime: marker };
     const oldReportId = await insertReport(previousRevision, student.id, oldReport, '2026-01-01T00:00:00.000Z');
     const currentReportId = await insertReport(currentRevision, student.id, sampleReport(student.id), '2026-01-02T00:00:00.000Z');
-    await grantReportCredits(student.id, 1);
-    await bindReportCredit(student.id, currentReportId);
+    await grantPilotAccess(student.id);
 
     await page.goto(`/reports/${currentReportId}`);
     await expect(page.getByRole('heading', { name: '安全版本对照' })).toBeVisible();
@@ -114,9 +113,7 @@ test('已解锁 HL previous 按应答与标准并列，材料变化仅警告且�
     const current = hlReport(student.id);
     const previousReportId = await insertReport(previousRevision, student.id, previous, '2026-01-01T00:00:00.000Z');
     const currentReportId = await insertReport(currentRevision, student.id, current, '2026-01-02T00:00:00.000Z');
-    await grantReportCredits(student.id, 2);
-    await bindReportCredit(student.id, previousReportId);
-    await bindReportCredit(student.id, currentReportId);
+    await grantPilotAccess(student.id);
 
     await page.goto(`/reports/${currentReportId}`);
     const comparison = page.locator('.version-comparison');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminClient, bindReportCredit, createStudent, deleteStudent, grantReportCredits, login, sampleReport, seedConversation, seedReport } from './helpers';
+import { adminClient, createStudent, deleteStudent, grantPilotAccess, login, sampleReport, seedConversation, seedReport } from './helpers';
 
 const EMPTY_CONTEXT = { currentObject: null, pendingConfirmation: null, pendingScope: null };
 
@@ -156,8 +156,7 @@ test.describe('对话内批改', () => {
       const report = sampleReport(student.id);
       report.suggestions = [1, 2, 3, 4].map((index) => ({ responseIndex: 0, paragraph: index, problem: `第${index}条建议问题`, action: `第${index}条修改动作` }));
       const { data: reportRow } = await admin.from('reports').insert({ revision_id: revision!.id, user_id: student.id, status: 'complete', total_score: 24, max_score: 30, guide_version: 'language-literature-2021', report }).select().single();
-      await grantReportCredits(student.id, 1);
-      await bindReportCredit(student.id, reportRow!.id);
+      await grantPilotAccess(student.id);
 
       const conversationId = await seedConversation(student.id, {
         messages: [{
@@ -244,7 +243,7 @@ test.describe('对话内批改', () => {
       await login(page, student.email, student.password);
       const admin = adminClient();
       // 两篇作文、两份完整报告（不同标题与总分），同一会话内各挂一张报告卡。
-      await grantReportCredits(student.id, 8);
+      await grantPilotAccess(student.id);
       async function seedEssayReport(title: string, totalScore: number) {
         const { data: essay } = await admin.from('essays').insert({ user_id: student.id, course: 'language_literature', level: 'SL', assessment_type: 'paper2', title }).select().single();
         const { data: revision } = await admin.from('essay_revisions').insert({ essay_id: essay!.id, user_id: student.id, revision_number: 1, input: { course: 'language_literature', level: 'SL', assessmentType: 'paper2', question: '比较孤独。', works: ['作品甲', '作品乙'], content: '比较分析正文'.repeat(20) } }).select().single();
@@ -252,7 +251,7 @@ test.describe('对话内批改', () => {
         report.totalScore = totalScore;
         report.responses = [{ ...report.responses[0], score: totalScore }];
         const { data: reportRow } = await admin.from('reports').insert({ revision_id: revision!.id, user_id: student.id, status: 'complete', total_score: totalScore, max_score: 30, guide_version: 'language-literature-2021', report }).select().single();
-        await bindReportCredit(student.id, reportRow!.id);
+
         return { essayId: essay!.id as string, reportId: reportRow!.id as string };
       }
       const reportA = await seedEssayReport('叙事视角练习', 21);

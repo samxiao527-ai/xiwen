@@ -18,10 +18,7 @@ export function SourcePanel({ report, input, model, selectedAnchorId, onAnchorAc
   return (
     <aside className="report-workspace__source-panel" data-mobile-panel="source" aria-labelledby="source-panel-heading">
       <header className="report-workspace__panel-header">
-        <div>
-          <p className="eyebrow">细读对照</p>
-          <h2 id="source-panel-heading">被分析原文</h2>
-        </div>
+        <h2 id="source-panel-heading">被分析原文</h2>
       </header>
       <div className="report-workspace__source-scroll" key={responseIndex}>
         {hasContent ? (

@@ -57,7 +57,7 @@ import {
   signInAuthBypassUser,
 } from '@/lib/auth-bypass';
 
-const ENV_KEYS = ['AUTH_BYPASS', 'AUTH_BYPASS_EMAIL', 'AUTH_BYPASS_PASSWORD'] as const;
+const ENV_KEYS = ['NODE_ENV', 'AUTH_BYPASS', 'AUTH_BYPASS_EMAIL', 'AUTH_BYPASS_PASSWORD'] as const;
 
 let savedEnv: Record<(typeof ENV_KEYS)[number], string | undefined>;
 
@@ -135,6 +135,13 @@ describe('环境 + 主机联合门槛 isAuthBypassHost', () => {
       expect(isAuthBypassHost(host)).toBe(false);
     }
   });
+
+  it('production 下即使 AUTH_BYPASS=1 且 host 为 localhost 也不生效', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.AUTH_BYPASS = '1';
+    expect(isAuthBypassHost('localhost')).toBe(false);
+    expect(isAuthBypassHost('127.0.0.1:3000')).toBe(false);
+  });
 });
 
 describe('固定演示账号凭证 getAuthBypassCredentials', () => {
@@ -162,6 +169,13 @@ describe('ensureAuthBypassUser 创建或复用固定账号', () => {
     delete process.env.AUTH_BYPASS;
     expect(await ensureAuthBypassUser()).toBeNull();
     expect(state.listCalls).toBe(0);
+  });
+
+  it('production 下直接调用也返回 null 且不触碰服务端', async () => {
+    process.env.NODE_ENV = 'production';
+    expect(await ensureAuthBypassUser()).toBeNull();
+    expect(state.listCalls).toBe(0);
+    expect(state.createdWith).toEqual([]);
   });
 
   it('账号不存在时创建：email_confirm 立即确认、使用覆盖凭证', async () => {
@@ -205,6 +219,12 @@ describe('ensureAuthBypassUser 创建或复用固定账号', () => {
 describe('signInAuthBypassUser 服务端密码登录', () => {
   it('未开启 AUTH_BYPASS 时返回 null 且不登录', async () => {
     delete process.env.AUTH_BYPASS;
+    expect(await signInAuthBypassUser()).toBeNull();
+    expect(state.signedInWith).toEqual([]);
+  });
+
+  it('production 下直接调用也返回 null 且不登录', async () => {
+    process.env.NODE_ENV = 'production';
     expect(await signInAuthBypassUser()).toBeNull();
     expect(state.signedInWith).toEqual([]);
   });

@@ -210,6 +210,8 @@ export function createDbTaskStore(admin: SupabaseClient): TaskStore {
       const { data, error } = await admin.from('tasks')
         .update({
           status: 'pending',
+          // 重试把 stage 重置为进行中状态：客户端不再沿用失败前的旧 stage 文案。
+          stage: 'queued',
           error: null,
           attempt_count: 0,
           result: { ...(current.result ?? {}), _retryCount: 0 },

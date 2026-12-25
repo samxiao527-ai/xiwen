@@ -1,13 +1,14 @@
 export type UserErrorContext = 'grading' | 'task' | 'operation' | 'upload';
 
-function errorDetails(error: unknown): { name: string; message: string; status: number | null } {
-  if (typeof error !== 'object' || error === null) return { name: '', message: String(error), status: null };
-  const value = error as { name?: unknown; message?: unknown; status?: unknown; statusCode?: unknown };
+function errorDetails(error: unknown): { name: string; message: string; status: number | null; code: string | null } {
+  if (typeof error !== 'object' || error === null) return { name: '', message: String(error), status: null, code: null };
+  const value = error as { name?: unknown; message?: unknown; status?: unknown; statusCode?: unknown; code?: unknown };
   const status = value.status ?? value.statusCode;
   return {
     name: typeof value.name === 'string' ? value.name : '',
     message: typeof value.message === 'string' ? value.message : String(error),
     status: typeof status === 'number' ? status : null,
+    code: typeof value.code === 'string' ? value.code : null,
   };
 }
 
@@ -17,7 +18,10 @@ export function serverErrorMetadata(error: unknown): { name: string; status: num
 }
 
 export function toUserErrorMessage(error: unknown, context: UserErrorContext = 'task'): string {
-  const { name, message, status } = errorDetails(error);
+  const { name, message, status, code } = errorDetails(error);
+  if (code === 'PILOT_REPORT_ACCESS_REQUIRED') {
+    return '当前账号未加入机构试点，无法生成新的详细报告；历史报告与免费答疑仍可使用。';
+  }
   if (name === 'AbortError' || name === 'TimeoutError' || /timed? ?out|timeout|deadline exceeded/i.test(message)) {
     return '评分超时，系统会尝试自动重试；若多次失败请稍后再试，原文已保存。';
   }
@@ -47,7 +51,7 @@ const STAGE_LABELS: Record<string, string> = {
   revision_saved: '稿件已保存',
   report_pending: '已保存稿件，等待评分',
   auto_retry: '评分较慢，正在自动重试',
-  snapshot_ready: '分析范围已固定',
+  snapshot_ready: '已确认本次分析的作文范围',
   complete: '已完成',
 };
 

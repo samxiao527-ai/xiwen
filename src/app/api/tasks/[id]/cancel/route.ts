@@ -1,16 +1,11 @@
 import { UnauthorizedError, requireUser } from '@/lib/auth';
 import { cancelTask, InvalidTaskTransitionError, TaskNotFoundError } from '@/lib/tasks/runner';
-import { syncGradingTaskCredit } from '@/lib/entitlements/service';
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser();
     const { id } = await params;
     const task = await cancelTask(id, user.id);
-    // 取消即释放预占：单篇用户取消后不应被锁到租约过期。
-    if (task.kind === 'grading') {
-      await syncGradingTaskCredit(user.id, task.idempotencyKey, task);
-    }
     return Response.json({ task });
   } catch (error) {
     if (error instanceof UnauthorizedError) return Response.json({ error: '请先登录' }, { status: 401 });

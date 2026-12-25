@@ -57,8 +57,7 @@ export function ConsentGate() {
       <p>
         条款已更新（版本 {CURRENT_TERMS_VERSION}）。请阅读
         <a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a>、
-        <a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>和
-        <a href="/refunds" target="_blank" rel="noopener noreferrer">退款规则</a>
+        <a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
         后继续。
       </p>
       <button type="button" disabled={state === 'saving'} onClick={() => void agree()}>

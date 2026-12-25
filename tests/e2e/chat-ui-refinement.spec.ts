@@ -13,44 +13,54 @@ test.describe('聊天界面像素级走查', () => {
     if (student) await deleteStudent(student.id);
   });
 
-  test('欢迎区使用 Matrix 视觉锚点、左对齐标题与双列示例', async ({ page }) => {
+  test('欢迎区居中排版，品牌标记与圆角示例入口组成轻量任务列表', async ({ page }) => {
     await page.goto('/chat?new=1');
 
-    await expect(page.locator('.chat-greeting')).toHaveCSS('font-size', '28px');
+    await expect(page.locator('.chat-greeting')).toHaveCSS('font-size', '38px');
     await expect(page.locator('.chat-greeting')).toHaveCSS('font-weight', '600');
-    await expect(page.locator('.chat-empty')).toHaveCSS('text-align', 'start');
-    await expect(page.locator('.matrix-interactive')).toBeVisible();
-    await expect(page.locator('.matrix-tile')).toHaveCount(6);
+    await expect(page.locator('.chat-empty')).toHaveCSS('text-align', 'center');
+    const alignment = await page.evaluate(() => {
+      const center = (selector: string) => {
+        const rect = document.querySelector(selector)!.getBoundingClientRect();
+        return rect.left + rect.width / 2;
+      };
+      const main = document.querySelector('.chat-main')!.getBoundingClientRect();
+      return {
+        main: main.left + main.width / 2,
+        greeting: center('.chat-greeting'),
+        intro: center('.chat-intro'),
+        eyebrow: center('.chat-empty__eyebrow'),
+        examples: center('.chat-empty__examples'),
+        composer: center('.chat-composer'),
+      };
+    });
+    for (const value of [alignment.greeting, alignment.intro, alignment.eyebrow, alignment.examples, alignment.composer]) {
+      expect(Math.abs(value - alignment.main)).toBeLessThanOrEqual(1);
+    }
+    await expect(page.locator('.chat-empty__eyebrow')).toContainText('IB 中文 A');
+    await expect(page.locator('.matrix-interactive')).toHaveCount(0);
     await expect(page.locator('.chat-examples button')).toHaveCount(4);
-    for (const label of ['批改我的 Paper 1', '分析这个段落', '我最近作文的共性问题', '作者意图怎么写进分析']) {
+    for (const label of ['生成一份 Paper 1 详细报告', '对照标准分析这个段落', '比较多篇作文的共性问题', '结合作品证据回答一个问题']) {
       await expect(page.getByRole('button', { name: label })).toBeVisible();
     }
-    await expect(page.locator('.chat-examples')).toHaveCSS('display', 'grid');
-    await expect(page.locator('.chat-examples button').first()).toHaveCSS('block-size', '52px');
-    await expect(page.locator('.chat-examples button').first()).toHaveCSS('border-radius', '10px');
+    await expect(page.locator('.chat-examples')).toHaveCSS('display', 'flex');
+    await expect(page.locator('.chat-examples button').first()).toHaveCSS('min-block-size', '36px');
+    await expect(page.locator('.chat-examples button').first()).toHaveCSS('border-radius', '999px');
     await expect(page.getByText('展开全部能力')).toHaveCount(0);
     await expect(page.locator('.chat-capability-details')).toHaveCount(0);
   });
 
-  test('Matrix 支持连续点击与键盘触发，减少动态效果偏好下保持静态', async ({ page }) => {
+  test('空态没有装饰动画或额外交互停靠点', async ({ page }) => {
     await page.goto('/chat?new=1');
-    const matrix = page.getByRole('button', { name: '播放 Matrix 动效' });
-    const firstTile = page.locator('.matrix-tile').first();
 
-    await expect(matrix).toHaveAttribute('data-pulse', '0');
-    await matrix.click();
-    await expect(matrix).toHaveAttribute('data-pulse', '1');
-    await expect.poll(() => firstTile.evaluate((element) => element.getAnimations().length)).toBeGreaterThan(0);
-    await matrix.click();
-    await expect(matrix).toHaveAttribute('data-pulse', '2');
-    await matrix.focus();
-    await matrix.press('Enter');
-    await expect(matrix).toHaveAttribute('data-pulse', '3');
+    await expect(page.locator('.matrix-interactive')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '播放 Matrix 动效' })).toHaveCount(0);
+    const animationCount = await page.locator('.chat-empty').evaluate((element) =>
+      [element, ...element.querySelectorAll('*')].reduce((count, child) => count + child.getAnimations().length, 0));
+    expect(animationCount).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await matrix.press('Space');
-    await expect(matrix).toHaveAttribute('data-pulse', '4');
-    await expect.poll(() => firstTile.evaluate((element) => element.getAnimations().length)).toBe(0);
+    await expect(page.locator('.chat-empty')).toBeVisible();
   });
 
   test('回复列与输入列相对工作区居中，AI 消息具有 32px 头像和清晰轮次间距', async ({ page }) => {
@@ -82,16 +92,16 @@ test.describe('聊天界面像素级走查', () => {
     await expect(page.locator('.message-assistant .ai-avatar')).toHaveCount(2);
     await expect(page.locator('.message-assistant .ai-avatar').first()).toHaveCSS('inline-size', '32px');
     await expect(page.locator('.message-assistant .ai-avatar').first()).toHaveCSS('block-size', '32px');
-    await expect(page.locator('.message-assistant .message-content').first()).toHaveCSS('font-size', '15px');
-    await expect(page.locator('.message-assistant .message-content').first()).toHaveCSS('line-height', '26.25px');
-    await expect(page.locator('.message-assistant .message-content').first()).toHaveCSS('color', 'rgb(51, 51, 51)');
-    await expect(page.locator('.message-assistant').first()).toHaveCSS('margin-block-start', '12px');
+    await expect(page.locator('.message-assistant .message-content').first()).toHaveCSS('font-size', '16px');
+    await expect(page.locator('.message-assistant .message-content').first()).toHaveCSS('line-height', '28px');
+    await expect(page.locator('.message-assistant .message-content').first()).toHaveCSS('color', 'rgb(15, 15, 15)');
+    await expect(page.locator('.message-assistant').first()).toHaveCSS('margin-block-start', '16px');
     await expect(page.locator('.message-user').nth(1)).toHaveCSS('margin-block-start', '32px');
     await expect(page.locator('.message-assistant .assistant-meta').first()).toContainText('IB 中文 A');
     await expect(page.locator('.assistant-meta').first()).not.toContainText('学习助手');
   });
 
-  test('已有本地快捷键状态时 hydration 一致，effect 后显示简短输入提示', async ({ page }) => {
+  test('已有本地快捷键状态时 hydration 一致，占位符保持稳定', async ({ page }) => {
     const hydrationErrors: string[] = [];
     page.on('console', (message) => {
       if (message.type() === 'error' && /hydrat|server rendered HTML|client properties/i.test(message.text())) {
@@ -109,38 +119,45 @@ test.describe('聊天界面像素级走查', () => {
     expect(hydrationErrors).toEqual([]);
   });
 
-  test('输入提示在 effect 后读取响应式状态并随视口变化', async ({ page }) => {
+  test('输入提示在桌面和移动端保持一致', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 800 });
     await page.goto('/chat?new=1');
     const input = page.getByLabel('输入消息');
-    const keyboardHint = '输入问题，Enter 发送 · Shift + Enter 换行';
-    const compactHint = '输入问题，或粘贴作文、段落';
+    const placeholder = '输入问题，或粘贴作文、段落';
 
-    await expect(input).toHaveAttribute('placeholder', keyboardHint);
+    await expect(input).toHaveAttribute('placeholder', placeholder);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(input).toHaveAttribute('placeholder', compactHint);
+    await expect(input).toHaveAttribute('placeholder', placeholder);
     await page.setViewportSize({ width: 1000, height: 800 });
-    await expect(input).toHaveAttribute('placeholder', keyboardHint);
+    await expect(input).toHaveAttribute('placeholder', placeholder);
   });
 
-  test('输入区采用 200px 高度上限和圆形高对比发送按钮', async ({ page }) => {
+  test('输入区采用上下分层、200px 高度上限、16px 字体和圆形品牌蓝发送按钮', async ({ page }) => {
     await page.goto('/chat?new=1');
     const input = page.getByLabel('输入消息');
     const send = page.getByRole('button', { name: '发送' });
 
-    await expect(page.locator('.chat-composer')).toHaveCSS('border-radius', '16px');
+    await expect(page.locator('.chat-composer')).toHaveCSS('border-radius', '20px');
+    await expect(input).toHaveCSS('font-size', '16px');
+    const layout = await page.locator('.chat-composer').evaluate((composer) => {
+      const textarea = composer.querySelector('textarea')!.getBoundingClientRect();
+      const toolbar = composer.querySelector('.composer-row')!.getBoundingClientRect();
+      return { textareaBottom: textarea.bottom, toolbarTop: toolbar.top };
+    });
+    expect(layout.textareaBottom).toBeLessThanOrEqual(layout.toolbarTop);
+    expect((await page.locator('.chat-composer').boundingBox())!.width).toBe(800);
     await expect(send).toHaveCSS('border-radius', '50%');
     await expect(send).toBeDisabled();
     await input.fill('作者意图怎么写？');
     await expect(send).toBeEnabled();
-    await expect(send).toHaveCSS('background-color', 'rgb(79, 70, 229)');
+    await expect(send).toHaveCSS('background-color', 'rgb(91, 124, 250)');
     await expect(send).toHaveCSS('color', 'rgb(255, 255, 255)');
 
     await input.fill(Array.from({ length: 40 }, (_, index) => `第 ${index + 1} 行`).join('\n'));
     await expect.poll(() => input.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(200);
   });
 
-  test('历史回答保留引用数据、摘要与按需出处入口', async ({ page }) => {
+  test('历史回答保留引用数据、忽略旧摘要并保留按需出处入口', async ({ page }) => {
     const citations = Array.from({ length: 6 }, (_, index) => ({
       chunkId: `chunk-${index + 1}`,
       sourceId: 'official-langlit-2021',
@@ -158,8 +175,9 @@ test.describe('聊天界面像素级走查', () => {
     });
     await page.goto(`/chat?c=${conversationId}`);
 
-    await expect(page.locator('.assistant-content')).toContainText('这是已经保存的历史回答。');
-    await expect(page.locator('.assistant-thinking-summary')).toContainText('先核对历史问题');
+    await expect(page.locator('.assistant-content')).toHaveText('这是已经保存的历史回答。');
+    await expect(page.locator('.assistant-thinking-summary')).toHaveCount(0);
+    await expect(page.locator('.message-assistant')).not.toContainText('先核对历史问题');
     await expect(page.locator('.reference-list')).toHaveCount(0);
     await expect(page.locator('.reference-chip')).toHaveCount(0);
     await expect(page.getByText('官方评分标准')).toHaveCount(0);
@@ -255,6 +273,7 @@ test.describe('聊天界面像素级走查', () => {
   });
 
   test('长对话向上滚动后出现回到底部，点击恢复最新回复', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const messages = Array.from({ length: 30 }, (_, index) => ({
       role: index % 2 === 0 ? 'user' as const : 'assistant' as const,
       content: `第 ${index + 1} 条消息。${'包含足够内容形成长对话，需要向上滚动才能回看。'.repeat(4)}`,
@@ -295,7 +314,7 @@ test.describe('聊天界面像素级走查', () => {
     await expect(page.locator('.conversation-sidebar .conversation-item', { hasText: '待删除会话' })).toHaveCount(0);
   });
 
-  test('390px 导航、课程菜单与账户菜单的真实点击目标至少 44×44', async ({ page }) => {
+  test('390px 导航与账户菜单的真实点击目标至少 44×44，课程菜单已移除', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/chat?new=1');
 
@@ -323,20 +342,17 @@ test.describe('聊天界面像素级走查', () => {
       expect(bounds.right, `${detail}: right`).toBeLessThanOrEqual(bounds.viewport);
     };
 
-    await expectRealTargetSizes('.product-nav__modes a, .product-history-trigger, .course-menu-trigger, .user-menu-trigger');
+    await expect(page.getByRole('button', { name: '课程菜单：析文 · IB 中文 A' })).toHaveCount(0);
+    await expectRealTargetSizes('.product-nav__modes a, .product-history-trigger, .user-menu-trigger');
     const horizontalFit = await page.evaluate(() => ({
       viewport: window.innerWidth,
       scrollWidth: document.documentElement.scrollWidth,
-      controls: Array.from(document.querySelectorAll('.header-inner, .brand, .course-menu-trigger, .product-nav, .product-nav__modes, .product-nav__actions')).map((element) => ({
+      controls: Array.from(document.querySelectorAll('.header-inner, .brand, .product-nav, .product-nav__modes, .product-nav__actions')).map((element) => ({
         selector: element.className,
         width: element.getBoundingClientRect().width,
       })),
     }));
     expect(horizontalFit.scrollWidth, JSON.stringify(horizontalFit)).toBeLessThanOrEqual(horizontalFit.viewport);
-
-    await page.getByRole('button', { name: '课程菜单：析文 · IB 中文 A' }).click();
-    await expectRealTargetSizes('.course-menu-item');
-    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: '账户菜单' }).click();
     await expectRealTargetSizes('.user-menu-item');
@@ -346,18 +362,13 @@ test.describe('聊天界面像素级走查', () => {
     await expectUserMenuWithinViewport('确认状态账户面板');
   });
 
-  test('课程菜单有真实入口，账户菜单首项可确认清除课程学习记忆', async ({ page }) => {
+  test('账户菜单首项可确认清除课程学习记忆', async ({ page }) => {
     let clearBody: { scope?: string; confirm?: boolean } | null = null;
     await page.route('**/api/memories/clear', async (route) => {
       clearBody = route.request().postDataJSON() as typeof clearBody;
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cleared: 3, scope: 'all' }) });
     });
     await page.goto('/chat?new=1');
-
-    await page.getByRole('button', { name: '课程菜单：析文 · IB 中文 A' }).click();
-    await expect(page.getByText('当前课程')).toBeVisible();
-    await expect(page.getByRole('link', { name: '新建会话' })).toBeVisible();
-    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: '账户菜单' }).click();
     await page.getByRole('button', { name: '清除此课程学习记忆' }).click();

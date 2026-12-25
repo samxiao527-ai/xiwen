@@ -2,26 +2,30 @@
 
 import { usePathname } from 'next/navigation';
 import { LexoraLogo } from '@/components/brand';
+import { MarketingFooter } from '@/components/marketing/marketing-footer';
 
 export function SiteFooter() {
-  const isLoginPage = usePathname() === '/login';
+  const pathname = usePathname();
+  const isLoginPage = pathname === '/login';
+  const isProductPage = ['/chat', '/reports', '/portfolio'].some((route) => pathname === route || pathname.startsWith(`${route}/`));
+
+  if (pathname === '/') return <MarketingFooter />;
 
   return (
     <footer className={`site-footer marketing-footer${isLoginPage ? ' is-login-footer' : ''}`}>
       <div className="footer-main">
         <div className="footer-brand">
-          <LexoraLogo dark={!isLoginPage} />
-          <p>Lexora 旗下 IB 中文 A 学习助手</p>
+          <LexoraLogo dark={!isLoginPage && !isProductPage} />
+          <p>Lexora 旗下 IB 中文 A 写作反馈与学习分析系统</p>
         </div>
         <nav className="footer-legal" aria-label="法律与隐私">
           <a href="/privacy">隐私政策</a>
           <a href="/terms">服务条款</a>
-          <a href="/refunds">退款规则</a>
         </nav>
       </div>
       <div className="footer-note">
         <span>© 2026 Lexora</span>
-        <span>评分有出处，修改有方向。AI 反馈不能替代教师最终评价。</span>
+        <span>评分有出处 修改有方向 AI 反馈不能替代教师最终评价</span>
       </div>
     </footer>
   );

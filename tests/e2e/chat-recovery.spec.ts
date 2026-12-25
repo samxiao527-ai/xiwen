@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminClient, createStudent, deleteStudent, grantReportCredits, login, seedConversation, seedReport } from './helpers';
+import { adminClient, createStudent, deleteStudent, grantPilotAccess, login, seedConversation, seedReport } from './helpers';
 
 // 恢复类测试直接驱动真实任务 API（本地 Supabase + 真实 run/retry/cancel 路由）。
 // 评分单元会因缺少真实模型密钥而确定性失败，正好覆盖失败/重试/取消路径。
@@ -8,7 +8,7 @@ const EMPTY_CONTEXT = { currentObject: null, pendingConfirmation: null, pendingS
 
 async function seedGradingTask(userId: string, inputOverrides: Record<string, unknown> = {}) {
   const admin = adminClient();
-  await grantReportCredits(userId, 1);
+  await grantPilotAccess(userId);
   const { data: essay } = await admin.from('essays')
     .insert({ user_id: userId, course: 'language_literature', level: 'SL', assessment_type: 'paper2', title: '恢复测试作文' })
     .select().single();
@@ -152,11 +152,90 @@ test.describe('长任务恢复', () => {
       await expect(page.locator('.task-status [role="status"].task-live')).toContainText('任务失败');
 
       // 重试复用原任务边界：点击重试后再次失败，不产生第二个任务。
+      // 重试把 stage 重置为进行中状态：失败前的旧阶段文案不得再次出现。
+      const stagesBeforeRetry = (await page.evaluate(() => (window as unknown as { __seenStages: string[] }).__seenStages)).length;
       await page.getByRole('button', { name: '重试任务' }).click();
-      await expect(page.locator('.task-status')).toContainText('已保存稿件，等待评分', { timeout: 15_000 });
       await expect(page.locator('.task-status')).toContainText('任务失败', { timeout: 30_000 });
+      const stagesAfterRetry = await page.evaluate(() => (window as unknown as { __seenStages: string[] }).__seenStages);
+      expect(stagesAfterRetry.slice(stagesBeforeRetry)).not.toContain('已保存稿件，等待评分');
       const { count } = await adminClient().from('tasks').select('id', { count: 'exact', head: true }).eq('user_id', student.id);
       expect(count).toBe(1);
+    } finally {
+      await deleteStudent(student.id);
+    }
+  });
+
+  test('手动重试显示“重试中”busy 状态，阶段重置后不沿用失败前旧文案', async ({ page }) => {
+    const student = await createStudent();
+    try {
+      await login(page, student.email, student.password);
+      const { taskId } = await seedGradingTask(student.id);
+      const conversationId = await seedConversation(student.id, {
+        messages: [taskCreatedMessage(taskId, 'running', 'report_pending', 2)],
+      });
+
+      // 观察阶段序列（含 重试中…/等待开始/任务失败）。
+      await page.addInitScript(() => {
+        const seen: string[] = [];
+        (window as unknown as { __seenStages: string[] }).__seenStages = seen;
+        let previous = '';
+        const capture = () => {
+          const stage = document.querySelector('.task-status .task-stage')?.textContent?.trim() ?? '';
+          if (stage && stage !== previous) {
+            seen.push(stage);
+            previous = stage;
+          }
+        };
+        new MutationObserver(capture).observe(document, { childList: true, characterData: true, subtree: true });
+        capture();
+      });
+
+      // run：第一次立即确定性失败；重试后的 run 先挂起，留出观察“等待开始”的窗口。
+      let releaseSecondRun!: () => void;
+      const secondRunGate = new Promise<void>((resolve) => { releaseSecondRun = resolve; });
+      let runCalls = 0;
+      await page.route(`**/api/tasks/${taskId}/run`, async (route) => {
+        runCalls += 1;
+        if (runCalls > 1) await secondRunGate;
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ task: taskObject(taskId, {
+            status: 'failed', stage: 'report_pending', completedUnits: 2, error: '生成内容未通过完整性校验',
+          }) }),
+        });
+      });
+      // retry：先挂起，观察“重试中”busy 状态，再返回 stage 重置为 queued 的任务。
+      let releaseRetry!: () => void;
+      const retryGate = new Promise<void>((resolve) => { releaseRetry = resolve; });
+      await page.route(`**/api/tasks/${taskId}/retry`, async (route) => {
+        await retryGate;
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ task: taskObject(taskId, {
+            status: 'pending', stage: 'queued', completedUnits: 2, updatedAt: new Date().toISOString(),
+          }) }),
+        });
+      });
+
+      await page.goto(`/chat?c=${conversationId}`);
+      await expect(page.locator('.task-status')).toContainText('任务失败', { timeout: 10_000 });
+
+      const stagesBeforeRetry = (await page.evaluate(() => (window as unknown as { __seenStages: string[] }).__seenStages)).length;
+      await page.getByRole('button', { name: '重试任务' }).click();
+      // 重试请求在途：明确的“重试中”busy 标识，不再沿用失败前旧阶段文案。
+      await expect(page.locator('.task-status .task-stage')).toHaveText('重试中…', { timeout: 5_000 });
+      await expect(page.locator('.task-status')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('.task-status')).not.toContainText('已保存稿件，等待评分');
+
+      // 放行重试：stage 重置为进行中状态（等待开始）；随后重试后的 run 再次确定性失败。
+      releaseRetry();
+      await expect(page.locator('.task-status .task-stage')).toHaveText('等待开始', { timeout: 5_000 });
+      releaseSecondRun();
+      await expect(page.locator('.task-status')).toContainText('任务失败', { timeout: 10_000 });
+      const stagesAfterRetry = await page.evaluate(() => (window as unknown as { __seenStages: string[] }).__seenStages);
+      expect(stagesAfterRetry.slice(stagesBeforeRetry)).toContain('重试中…');
+      expect(stagesAfterRetry.slice(stagesBeforeRetry)).toContain('等待开始');
+      expect(stagesAfterRetry.slice(stagesBeforeRetry)).not.toContain('已保存稿件，等待评分');
     } finally {
       await deleteStudent(student.id);
     }
@@ -282,6 +361,8 @@ test.describe('长任务恢复', () => {
       // 消息内的 task_created 快照仍是 pending：刷新后组件按快照挂载并触发一次 run。
       await page.reload();
       await expect.poll(() => runCalls).toBe(2);
+      // 刷新恢复：从持久化快照继续运行时显示短暂“任务已恢复”提示（信息性，不阻塞）。
+      await expect(page.locator('.task-status .task-resumed')).toContainText('任务已恢复');
       // 迟到的响应未落地前只显示快照阶段，不得自行恢复为执行中。
       await expect(page.locator('.task-status .task-stage')).toHaveText('等待开始');
 
@@ -303,6 +384,107 @@ test.describe('长任务恢复', () => {
       const { data: finalRow } = await adminClient().from('tasks').select('status,completed_units').eq('id', taskId).single();
       expect(finalRow!.status).toBe('cancelled');
       expect(finalRow!.completed_units).toBe(0);
+    } finally {
+      await deleteStudent(student.id);
+    }
+  });
+
+  test('网络失败后恢复：推进成功时提示“任务已恢复”并继续到终态', async ({ page }) => {
+    const student = await createStudent();
+    try {
+      await login(page, student.email, student.password);
+      const { taskId } = await seedGradingTask(student.id);
+      // 快照时间取当前时刻：挂载时不判定为“恢复”，只验证网络恢复后的触发。
+      const FRESH = new Date().toISOString();
+      const conversationId = await seedConversation(student.id, {
+        messages: [{
+          role: 'assistant' as const,
+          content: '批改任务已开始。',
+          structuredContent: {
+            kind: 'task_created',
+            context: EMPTY_CONTEXT,
+            task: taskObject(taskId, { status: 'running', stage: 'revision_saved', completedUnits: 1, updatedAt: FRESH }),
+          },
+        }],
+      });
+      // GET 与 run 响应统一 updatedAt，避免轮询用真实库状态覆盖路由驱动的状态。
+      await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ task: taskObject(taskId, { status: 'running', stage: 'revision_saved', completedUnits: 1, updatedAt: FRESH }) }),
+      }));
+      let releaseThirdRun!: () => void;
+      const thirdRunGate = new Promise<void>((resolve) => { releaseThirdRun = resolve; });
+      let runCalls = 0;
+      await page.route(`**/api/tasks/${taskId}/run`, async (route) => {
+        runCalls += 1;
+        if (runCalls === 1) return route.abort(); // 断网：请求丢失
+        if (runCalls === 2) {
+          return route.fulfill({
+            status: 200, contentType: 'application/json',
+            body: JSON.stringify({ task: taskObject(taskId, { status: 'running', stage: 'revision_saved', completedUnits: 1, updatedAt: FRESH }) }),
+          });
+        }
+        // 第三次 run 先挂起：让“任务已恢复”提示保持可见，再放行到终态。
+        await thirdRunGate;
+        return route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ task: taskObject(taskId, {
+            status: 'failed', stage: 'revision_saved', completedUnits: 2, updatedAt: FRESH, error: '生成内容未通过完整性校验',
+          }) }),
+        });
+      });
+
+      await page.goto(`/chat?c=${conversationId}`);
+      await expect(page.locator('.task-status .task-error')).toContainText('网络连接暂时不稳定', { timeout: 10_000 });
+      // 网络恢复后第一轮推进成功：显示“任务已恢复”，随后推进到终态并自动收起提示。
+      await expect(page.locator('.task-status .task-resumed')).toContainText('任务已恢复', { timeout: 15_000 });
+      releaseThirdRun();
+      await expect(page.locator('.task-status')).toContainText('任务失败', { timeout: 15_000 });
+      await expect(page.locator('.task-status .task-resumed')).toHaveCount(0);
+      expect(runCalls).toBe(3);
+    } finally {
+      await deleteStudent(student.id);
+    }
+  });
+
+  test('初始快照为终态时仍对比服务端，多端已推进则自动恢复执行', async ({ page }) => {
+    const student = await createStudent();
+    try {
+      await login(page, student.email, student.password);
+      const { taskId } = await seedGradingTask(student.id);
+      const conversationId = await seedConversation(student.id, {
+        messages: [taskCreatedMessage(taskId, 'failed', 'report_pending', 2)],
+      });
+      const HEALED = '2026-11-17T08:00:10.000Z';
+      // 另一设备已重试并推进：服务端 GET 返回 running，而非快照里的 failed。
+      await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ task: taskObject(taskId, {
+          status: 'running', stage: 'revision_saved', completedUnits: 1, updatedAt: HEALED,
+        }) }),
+      }));
+      let releaseRun!: () => void;
+      const runGate = new Promise<void>((resolve) => { releaseRun = resolve; });
+      let runCalls = 0;
+      await page.route(`**/api/tasks/${taskId}/run`, async (route) => {
+        runCalls += 1;
+        await runGate;
+        await route.fulfill({
+          status: 200, contentType: 'application/json',
+          body: JSON.stringify({ task: taskObject(taskId, {
+            status: 'failed', stage: 'report_pending', completedUnits: 2, updatedAt: HEALED, error: '生成内容未通过完整性校验',
+          }) }),
+        });
+      });
+
+      await page.goto(`/chat?c=${conversationId}`);
+      // 终态快照不被永久锁定：服务端对比后恢复到执行中状态并继续推进。
+      await expect.poll(() => runCalls).toBe(1);
+      await expect(page.locator('.task-status .task-stage')).toHaveText('稿件已保存');
+      await expect(page.locator('.task-status')).not.toContainText('任务失败');
+      releaseRun();
+      await expect(page.locator('.task-status')).toContainText('任务失败', { timeout: 10_000 });
+      expect(runCalls).toBe(1);
     } finally {
       await deleteStudent(student.id);
     }

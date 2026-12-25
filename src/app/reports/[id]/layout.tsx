@@ -9,5 +9,5 @@ export default async function ReportDetailLayout({ children, params }: { childre
   const [{ id }, user] = await Promise.all([params, requireUser()]);
   const supabase = await createSupabaseServerClient();
   const reports = await listOwnedReports(supabase, user.id);
-  return <div className="report-detail-shell">{children}<ReportHistory reports={reports} activeId={id} /></div>;
+  return <div className="report-detail-shell"><ReportHistory reports={reports} activeId={id} />{children}</div>;
 }

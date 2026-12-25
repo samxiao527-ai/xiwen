@@ -2,6 +2,9 @@ import 'server-only';
 import type { User } from '@supabase/supabase-js';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { isAuthBypassEnabled, isAuthBypassHost } from './auth-bypass-shared';
+
+export { isAuthBypassEnabled, isAuthBypassHost, isLocalBypassHost } from './auth-bypass-shared';
 
 // 仅本地开发使用的免登录旁路。默认完全关闭，仅当 AUTH_BYPASS=1 且请求 Host 为
 // 127.0.0.1 / localhost（可含端口）时生效；生产环境与其他主机一律返回 null。
@@ -9,27 +12,6 @@ export const AUTH_BYPASS_DEFAULT_EMAIL = 'dev-bypass@localhost';
 export const AUTH_BYPASS_DEFAULT_PASSWORD = 'dev-bypass-local-only';
 // 登录失败后回跳独立登录页使用的 auth 参数，同时作为防重试循环守卫。
 export const AUTH_BYPASS_ERROR_PARAM = 'bypass-error';
-
-export function isAuthBypassEnabled(): boolean {
-  return process.env.AUTH_BYPASS === '1';
-}
-
-export function isLocalBypassHost(host: string | null | undefined): boolean {
-  if (!host) return false;
-  const value = host.trim().toLowerCase();
-  const portIndex = value.lastIndexOf(':');
-  let hostname = value;
-  if (portIndex !== -1) {
-    const port = value.slice(portIndex + 1);
-    if (!/^\d+$/.test(port)) return false;
-    hostname = value.slice(0, portIndex);
-  }
-  return hostname === '127.0.0.1' || hostname === 'localhost';
-}
-
-export function isAuthBypassHost(host: string | null | undefined): boolean {
-  return isAuthBypassEnabled() && isLocalBypassHost(host);
-}
 
 export function getAuthBypassCredentials(): { email: string; password: string } {
   return {

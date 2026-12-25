@@ -1,10 +1,14 @@
 'use client';
 
 import { Fragment } from 'react';
-import type { GradingInput, GradingReport } from '@/lib/grading/schema';
+import type { GradingReport } from '@/lib/grading/schema';
 import type { EvidenceAnchor, ReportAnchor, WorkspaceParagraph, WorkspaceResponse } from '@/lib/grading/report-workspace';
+import { criterionTitles } from '@/lib/grading/criteria';
 
 type TextSide = 'source' | 'essay';
+
+// 同一段落行内批注胶囊超过该数量时，把胶囊聚合到段尾（原位保留 <mark> 锚点供定位跳转）。
+export const EVIDENCE_INLINE_LIMIT = 2;
 
 function anchorTarget(anchor: ReportAnchor, side: TextSide) {
   return side === 'source' ? anchor.sourceTarget : anchor.target;
@@ -18,8 +22,8 @@ function AnchorMarker({ anchor, side, selected, onActivate }: {
 }) {
   const isEvidence = anchor.kind === 'evidence';
   const label = isEvidence
-    ? `标准 ${anchor.criterion.criterion} 评分证据`
-    : `修改建议 ${anchor.displayIndex + 1}`;
+    ? `批注 ${anchor.displayIndex + 1} 评分证据`
+    : `建议 ${anchor.displayIndex + 1}`;
   const markerAttribute = side === 'source'
     ? { 'data-source-marker': anchor.id }
     : { 'data-origin-marker': anchor.id };
@@ -32,7 +36,7 @@ function AnchorMarker({ anchor, side, selected, onActivate }: {
       aria-pressed={selected}
       onClick={() => onActivate(anchor)}
     >
-      {isEvidence ? anchor.criterion.criterion : `改${anchor.displayIndex + 1}`}
+      {isEvidence ? `批注${anchor.displayIndex + 1}` : `建议${anchor.displayIndex + 1}`}
     </button>
   );
 }
@@ -52,6 +56,8 @@ function ParagraphContent({ paragraph, side, selectedAnchorId, onActivate }: {
     const target = anchorTarget(anchor, side);
     return anchor.kind === 'evidence' && typeof target?.start === 'number' && typeof target.end === 'number';
   });
+  const aggregatedInline = inlineEvidence.length > EVIDENCE_INLINE_LIMIT;
+  const inlineMarkers = aggregatedInline ? [] : inlineEvidence;
   const paragraphAnchors = paragraph.anchors.filter((anchor) => !inlineEvidence.some((inline) => inline.id === anchor.id));
   const boundaries = Array.from(new Set([
     0,
@@ -66,7 +72,7 @@ function ParagraphContent({ paragraph, side, selectedAnchorId, onActivate }: {
         const text = paragraph.text.slice(start, end);
         const inHighlight = Boolean(selectedTarget && start >= selectedTarget.start! && end <= selectedTarget.end!);
         const firstHighlight = inHighlight && start === selectedTarget!.start;
-        const markers = inlineEvidence.filter((anchor) => anchorTarget(anchor, side)!.end === end);
+        const markers = inlineMarkers.filter((anchor) => anchorTarget(anchor, side)!.end === end);
         const highlightAttribute = firstHighlight
           ? side === 'source' ? { 'data-source-anchor': selected!.id } : { 'data-origin-anchor': selected!.id }
           : {};
@@ -87,6 +93,33 @@ function ParagraphContent({ paragraph, side, selectedAnchorId, onActivate }: {
           </Fragment>
         );
       })}
+      {aggregatedInline ? (
+        <span
+          className="report-workspace__marker-summary"
+          aria-label={`本段 ${inlineEvidence.length} 条批注聚合到段尾`}
+        >
+          {inlineEvidence.map((anchor) => {
+            const evidence = side === 'source' ? anchor.criterion.sourceEvidence : anchor.criterion.essayEvidence;
+            const target = anchorTarget(anchor, side);
+            return (
+              <span
+                className="report-workspace__marker-summary-item"
+                key={anchor.id}
+                data-marker-summary-anchor={anchor.id}
+              >
+                <AnchorMarker anchor={anchor} side={side} selected={selectedAnchorId === anchor.id} onActivate={onActivate} />
+                <span className="report-workspace__marker-summary-detail">
+                  <span className="report-workspace__marker-summary-meta">
+                    {criterionTitles[anchor.criterion.criterion]} · {anchor.criterion.score} / {anchor.criterion.maxScore}{evidence && target ? ` · 第 ${target.paragraph} 段` : ''}
+                  </span>
+                  {evidence ? <span className="report-workspace__marker-summary-evidence">“{evidence.excerpt}”</span> : null}
+                  <span className="report-workspace__marker-summary-reason">{anchor.criterion.reason}</span>
+                </span>
+              </span>
+            );
+          })}
+        </span>
+      ) : null}
       {paragraphAnchors.map((anchor) => (
         <AnchorMarker key={anchor.id} anchor={anchor} side={side} selected={selectedAnchorId === anchor.id} onActivate={onActivate} />
       ))}
@@ -129,24 +162,19 @@ export function DocumentParagraphs({ paragraphs, side, selectedAnchorId, onActiv
   );
 }
 
-export function EssayPanel({ report, input, model, selectedAnchorId, onAnchorActivate }: {
+export function EssayPanel({ report, model, selectedAnchorId, onAnchorActivate }: {
   report: GradingReport;
-  input: GradingInput | null;
   model: WorkspaceResponse;
   selectedAnchorId: string | null;
   onAnchorActivate: (anchor: ReportAnchor) => void;
 }) {
   const responseIndex = model.response.responseIndex;
-  const paper1Response = input?.assessmentType === 'paper1' ? input.responses[responseIndex] : null;
   const hasContent = model.paragraphs.length > 0;
 
   return (
     <aside className="report-workspace__essay-panel" data-mobile-panel="essay" aria-labelledby="essay-panel-heading">
       <header className="report-workspace__panel-header">
-        <div>
-          <p className="eyebrow">学生作文</p>
-          <h2 id="essay-panel-heading">学生稿</h2>
-        </div>
+        <h2 id="essay-panel-heading">学生稿</h2>
       </header>
       <div className="report-workspace__essay-scroll" key={responseIndex}>
         {!hasContent ? (
@@ -155,24 +183,7 @@ export function EssayPanel({ report, input, model, selectedAnchorId, onAnchorAct
             <p>这份旧报告没有可标准化的作文输入，评分与修改建议仍可完整查看。</p>
           </div>
         ) : (
-          <>
-            <section className="report-workspace__essay-context" aria-label="作文题目信息">
-              {input?.assessmentType === 'paper1' && paper1Response ? (
-                <>
-                  <h3>引导题</h3>
-                  <p>{paper1Response.guidingQuestion}</p>
-                </>
-              ) : null}
-              {input?.assessmentType === 'paper2' ? (
-                <>
-                  <h3>所答题目</h3>
-                  <p>{input.question}</p>
-                  <p className="report-workspace__works">《{input.works[0]}》与《{input.works[1]}》</p>
-                </>
-              ) : null}
-            </section>
-            <DocumentParagraphs paragraphs={model.paragraphs} side="essay" selectedAnchorId={selectedAnchorId} onActivate={onAnchorActivate} />
-          </>
+          <DocumentParagraphs paragraphs={model.paragraphs} side="essay" selectedAnchorId={selectedAnchorId} onActivate={onAnchorActivate} />
         )}
       </div>
       <span className="visually-hidden" aria-live="polite">{report.responses.length > 1 ? `当前显示应答 ${responseIndex + 1} 的学生稿` : ''}</span>

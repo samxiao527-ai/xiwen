@@ -100,7 +100,7 @@ test('考纲问题在答疑中隐藏资料标题与页码', async ({ page }) => 
   await expect(page.getByLabel('对话工作区')).toBeVisible();
 
   const question = 'Paper 2 Criterion A 满分是多少？';
-  await page.getByPlaceholder('输入问题，Enter 发送 · Shift + Enter 换行').fill(question);
+  await page.getByPlaceholder('输入问题，或粘贴作文、段落').fill(question);
   await page.getByRole('button', { name: '发送' }).click();
 
   const assistantMessage = page.locator('li.message-assistant').last();

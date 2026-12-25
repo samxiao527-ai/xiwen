@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ChatComposerRef } from './chat-composer';
 import type { Citation } from '@/lib/knowledge/types';
 import type { ChatContext } from '@/lib/chat/schema';
-import { ChatEmptyState } from './chat-empty-state';
+import { ChatExamples, ChatWelcome } from './chat-empty-state';
 import { ChatComposer, draftStorageKey, readChatDraft, type SendOutcome } from './chat-composer';
 import type { AttachmentChipState } from './attachment-chip';
 import { MessageList, type ChatMessage } from './message-list';
@@ -22,7 +22,6 @@ interface ChatDecisionPayload {
   structured?: {
     qa?: {
       kind?: string;
-      thinking?: string[];
       claims?: Array<{ citations?: Citation[] }>;
       paragraphFeedback?: ChatMessage['paragraphFeedback'];
     };
@@ -201,7 +200,6 @@ export function ChatWorkspace({
       role: 'assistant',
       content: data.message ?? '',
       citations: data.decision?.structured?.qa?.claims?.flatMap((claim) => claim.citations ?? []) ?? [],
-      thinking: data.decision?.structured?.qa?.thinking ?? [],
       paragraphFeedback: data.decision?.structured?.qa?.paragraphFeedback ?? null,
       task: data.decision?.task ?? null,
       structured: normalizeStructuredContent(data.decision ?? undefined) as ChatMessage['structured'],
@@ -472,6 +470,21 @@ export function ChatWorkspace({
   }, []);
 
   const activePreview = messages.length ? messages[messages.length - 1]?.content : undefined;
+  const isLanding = messages.length === 0 && !error;
+  const composer = (
+    <ChatComposer
+      ref={composerRef}
+      conversationId={conversationId}
+      currentObject={context.currentObject}
+      value={value}
+      onValueChange={setValue}
+      draftReady={draftReady}
+      loading={loading || cancelling}
+      variant={isLanding ? 'landing' : 'conversation'}
+      onCancel={cancelPendingRequest}
+      onSend={send}
+    />
+  );
 
   return (
     <div className="chat-app">
@@ -487,35 +500,27 @@ export function ChatWorkspace({
               <p>拖到这里上传文件</p>
             </div>
           ) : null}
-          {messages.length === 0 && !error ? (
-            <ChatEmptyState onChoose={chooseExample} />
-          ) : (
-            <>
-              <h1 className="visually-hidden">析文对话工作区</h1>
-              <MessageList
-                currentUserId={currentUserId}
-                messages={messages}
-                pending={loading}
-                pendingStages={pendingStages}
-                error={error}
-                reloginHref={reloginHref}
-                onRetry={retryLastAttempt}
-                onSendText={(text) => { void send(text, []); }}
-              />
-            </>
-          )}
-          <div className="chat-composer-area">
-            <ChatComposer
-              ref={composerRef}
-              conversationId={conversationId}
-              currentObject={context.currentObject}
-              value={value}
-              onValueChange={setValue}
-              draftReady={draftReady}
-              loading={loading || cancelling}
-              onCancel={cancelPendingRequest}
-              onSend={send}
-            />
+          <div className={`chat-stage${isLanding ? ' chat-empty' : ''}`}>
+            {isLanding ? <ChatWelcome /> : null}
+            {!isLanding ? (
+              <>
+                <h1 className="visually-hidden">析文对话工作区</h1>
+                <MessageList
+                  currentUserId={currentUserId}
+                  messages={messages}
+                  pending={loading}
+                  pendingStages={pendingStages}
+                  error={error}
+                  reloginHref={reloginHref}
+                  onRetry={retryLastAttempt}
+                  onSendText={(text) => { void send(text, []); }}
+                />
+              </>
+            ) : null}
+            <div className="chat-stage__composer-wrap">
+              <div className={`chat-composer-area${isLanding ? ' chat-composer-area--landing' : ''}`}>{composer}</div>
+              {isLanding ? <ChatExamples onChoose={chooseExample} /> : null}
+            </div>
           </div>
         </section>
         {!isMobile ? (

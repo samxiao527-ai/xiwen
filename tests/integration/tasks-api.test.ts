@@ -22,6 +22,14 @@ vi.mock('@/lib/auth', () => {
   };
 });
 vi.mock('@/lib/grading/service', () => ({ gradeEssay: grade }));
+// 跨作文分析单元改为确定性假实现：离线即可验证 102 单元长任务经 run API 持续推进、无 30 单元封顶。
+vi.mock('@/lib/analysis/service', () => ({
+  planAnalysisUnits: async () => ({ totalUnits: 102 }),
+  runAnalysisUnit: async (task: { totalUnits: number | null }, unitIndex: number) => ({
+    stage: `observed_${unitIndex + 1}_of_${Math.max((task.totalUnits ?? 0) - 2, 0)}`,
+    result: {},
+  }),
+}));
 
 import { POST as createTaskRoute } from '@/app/api/tasks/route';
 import { GET as getTaskRoute } from '@/app/api/tasks/[id]/route';
@@ -29,7 +37,7 @@ import { POST as runTaskRoute } from '@/app/api/tasks/[id]/run/route';
 import { POST as retryTaskRoute } from '@/app/api/tasks/[id]/retry/route';
 import { POST as cancelTaskRoute } from '@/app/api/tasks/[id]/cancel/route';
 import { createDbTaskStore } from '@/lib/tasks/store';
-import { grantReportCredits } from '@/lib/entitlements/service';
+// 试点权限由本地测试授权记录提供，不经过任何支付权益。
 
 const report: GradingReport = {
   userId: 'pending', assessmentType: 'paper2', level: 'SL', totalScore: 15, maxScore: 30,
@@ -73,8 +81,10 @@ describe.skipIf(!enabled)('通用任务 API', () => {
     if (second.error) throw second.error;
     otherUserId = second.data.user.id;
     authState.userId = userId;
-    // 付费报告：预置充足权益，既有用例聚焦任务管线本身。
-    await grantReportCredits({ userId, orderId: `order-${crypto.randomUUID()}`, kind: 'bundle_8_reports_90d', totalCredits: 20, expiresAt: null });
+    const { error: pilotError } = await admin.from('pilot_access_grants').insert({
+      user_id: userId, institution_name: '集成测试机构', status: 'active', granted_by: 'tasks-api-test',
+    });
+    expect(pilotError).toBeNull();
   });
 
   beforeEach(() => {
@@ -150,7 +160,8 @@ describe.skipIf(!enabled)('通用任务 API', () => {
     expect(await revisionCount()).toBe(1);
 
     task = await taskOf(await retryTaskRoute(post(`/api/tasks/${created.id}/retry`), asOwner(created.id)));
-    expect(task).toMatchObject({ status: 'pending', completedUnits: 2 });
+    // 重试把 stage 重置为进行中状态：不再沿用失败前的旧 stage 文案。
+    expect(task).toMatchObject({ status: 'pending', completedUnits: 2, stage: 'queued' });
     task = await taskOf(await runTaskRoute(post(`/api/tasks/${created.id}/run`), asOwner(created.id)));
     expect(task).toMatchObject({ status: 'complete', completedUnits: 3, stage: 'complete' });
     expect(grade).toHaveBeenCalledTimes(2);
@@ -158,6 +169,19 @@ describe.skipIf(!enabled)('通用任务 API', () => {
     const { data: reportRows } = await admin.from('reports').select('id,status').eq('revision_id', revisionId);
     expect(reportRows).toHaveLength(1);
     expect(reportRows?.[0]).toMatchObject({ id: reportId, status: 'complete' });
+  });
+
+  it('跨作文分析 102 单元任务可经 run 接口持续推进，超过 30 单元不封顶', async () => {
+    const created = await taskOf(await createTaskRoute(post('/api/tasks', {
+      kind: 'cross_essay_analysis',
+      idempotencyKey: crypto.randomUUID(),
+      input: { days: 30 },
+    })));
+    expect(created).toMatchObject({ status: 'pending', completedUnits: 0, totalUnits: 102 });
+    for (let unit = 1; unit <= 32; unit += 1) {
+      const task = await taskOf(await runTaskRoute(post(`/api/tasks/${created.id}/run`), asOwner(created.id)));
+      expect(task).toMatchObject({ status: 'running', completedUnits: unit, totalUnits: 102 });
+    }
   });
 
   it('取消只阻止未执行单元', async () => {

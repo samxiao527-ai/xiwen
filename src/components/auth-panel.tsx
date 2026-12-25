@@ -11,8 +11,24 @@ type AuthView = 'login' | 'register' | 'recovery';
 type AuthStatus = 'idle' | 'submitting' | 'resending' | 'success' | 'error';
 interface AuthApiResponse { ok?: boolean; next?: string; message?: string; code?: string }
 
-export function AuthPanel({ email, authMessage, next, configured = true }: { email?: string; authMessage?: string; next?: string; configured?: boolean }) {
-  const [view, setView] = useState<AuthView>('login');
+export function RegistrationSuccess({ next, busy, onResend }: { next: string; busy: boolean; onResend: () => void }) {
+  return (
+    <div className="registration-success" id="auth-form-region" role="tabpanel" aria-label="注册成功指引">
+      <ol aria-label="注册后的验证步骤">
+        <li>查收验证邮件并检查垃圾邮件。</li>
+        <li>点击验证链接。</li>
+        <li>验证后继续使用。</li>
+      </ol>
+      <button type="button" className="auth-text-button auth-resend-button" disabled={busy} onClick={onResend}>
+        {busy ? '正在发送…' : '重新发送验证邮件'}
+      </button>
+      <a className="button button-primary" href={next}>验证后继续</a>
+    </div>
+  );
+}
+
+export function AuthPanel({ email, authMessage, next, configured = true, initialView = 'login' }: { email?: string; authMessage?: string; next?: string; configured?: boolean; initialView?: 'login' | 'register' }) {
+  const [view, setView] = useState<AuthView>(initialView);
   const [emailInput, setEmailInput] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -21,6 +37,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
   const [consentInvalid, setConsentInvalid] = useState(false);
   const [passwordMismatch, setPasswordMismatch] = useState(false);
   const [status, setStatus] = useState<AuthStatus>('idle');
+  const [registrationComplete, setRegistrationComplete] = useState(false);
   const [message, setMessage] = useState('');
   const [errorCode, setErrorCode] = useState('');
   const safeNext = sanitizeNext(next);
@@ -49,6 +66,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
 
   function changeView(nextView: AuthView) {
     setView(nextView);
+    setRegistrationComplete(false);
     setPassword('');
     setConfirmPassword('');
     setPasswordMismatch(false);
@@ -108,6 +126,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
         return;
       }
       clearPasswords();
+      if (view === 'register') setRegistrationComplete(true);
       setMessage(data?.message ?? '如果该邮箱可以接收邮件，我们已发送操作指引，请查收。');
       setStatus('success');
     } catch {
@@ -149,6 +168,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
       <div className="auth-intro">
         <p className="auth-kicker"><LockKeyhole size={15} aria-hidden="true" />个人学习档案</p>
         <h1 id="login-heading">登录后保存你的学习轨迹</h1>
+        <p className="auth-lede">详细报告权限由机构为试点账号开通；注册后仍可使用免费答疑并保留历史学习记录。</p>
         {authMessage ? <p className="auth-lede">{authMessage}</p> : null}
         <ul className="auth-benefits">
           <li><Check size={15} aria-hidden="true" />邮箱验证后安全登录</li>
@@ -173,6 +193,9 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
           </div>
         ) : null}
         <div className="auth-form-heading"><h2>{heading}</h2><span>{description}</span></div>
+        {view === 'register' && registrationComplete ? (
+          <RegistrationSuccess next={safeNext} busy={busy} onResend={() => void resendVerification()} />
+        ) : (
         <form onSubmit={submit} className="login-form" id="auth-form-region" role="tabpanel" aria-label="账户认证">
           <div className="field">
             <label htmlFor="login-email">邮箱</label>
@@ -232,7 +255,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
                   checked={consent}
                   onChange={(event) => { setConsent(event.target.checked); if (event.target.checked) setConsentInvalid(false); }}
                 />
-                <span>我已阅读并同意<a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a>、<a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>和<a href="/refunds" target="_blank" rel="noopener noreferrer">退款规则</a></span>
+                <span>我已阅读并同意<a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a>和<a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a></span>
               </label>
               {consentInvalid ? <span className="field-error" id="login-consent-error">请先阅读并同意相关条款。</span> : null}
             </>
@@ -242,6 +265,7 @@ export function AuthPanel({ email, authMessage, next, configured = true }: { ema
             <ArrowRight size={17} aria-hidden="true" />
           </Button>
         </form>
+        )}
         {view === 'login' ? (
           <div className="auth-secondary-actions">
             <button type="button" className="auth-text-button" onClick={() => changeView('recovery')}>忘记密码／首次设置密码</button>

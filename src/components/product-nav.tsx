@@ -16,8 +16,8 @@ export function ProductNav({ session }: { session: React.ReactNode }) {
   return (
     <nav className="product-nav" aria-label="产品导航">
       <div className="product-nav__modes">
-        <Link href="/chat" aria-current={isChat ? 'page' : undefined}>对话</Link>
-        <Link href="/reports/new" aria-current={isReports ? 'page' : undefined}>详细报告</Link>
+        <Link href="/chat" aria-current={isChat ? 'page' : undefined}>工作台</Link>
+        <Link href="/reports/new" aria-current={isReports ? 'page' : undefined}>作文报告</Link>
         <Link href="/portfolio" aria-current={isPortfolio ? 'page' : undefined}>学习档案</Link>
       </div>
       <div className="product-nav__actions">

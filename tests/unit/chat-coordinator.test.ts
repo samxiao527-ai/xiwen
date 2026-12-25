@@ -80,7 +80,6 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
       citations: [{ chunkId: 'k1', sourceId: 's1', title: '官方指南', pageStart: 12, pageEnd: 12, excerpt: '作者意图……', kind: 'official_guide' as const }],
     }],
     paragraphFeedback: null,
-    thinking: ['先确定段落论证重点。'],
     conversationId: 'conv-1',
     messageId: 'm-1',
   }));
@@ -98,6 +97,7 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
   }) as Task);
   const listObjects = vi.fn(async () => [ESSAY_A, ESSAY_B, REPORT_A] as ChatObject[]);
   const listScopeEssays = vi.fn(async (): Promise<AnalysisSnapshotItem[]> => []);
+  const getLatestTask = vi.fn(async (): Promise<Task | null> => null);
   const listRevisions = vi.fn(async () => [
     { revisionId: 'rev-1', revisionNumber: 1, origin: 'submitted', createdAt: '2026-11-10T08:00:00.000Z', totalScore: 15, maxScore: 30 },
     { revisionId: 'rev-2', revisionNumber: 2, origin: 'submitted', createdAt: '2026-11-12T08:00:00.000Z', totalScore: 18, maxScore: 30 },
@@ -112,29 +112,93 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
   const savePrivateDraft = vi.fn(async () => ({ essayId: 'e-8', revisionId: 'rev-8' }));
   const deleteEssay = vi.fn(async () => undefined);
   const clearProfile = vi.fn(async () => ({ essays: 2, revisions: 2, reports: 1, memories: 3 }));
-  const reserveGradingTaskCredit = vi.fn(async () => ({ reservationId: 'res-1' }));
-  const syncGradingTaskCredit = vi.fn(async () => undefined);
-  const requireReportAccess = vi.fn(async () => undefined);
+  const requirePilotReportAccess = vi.fn(async () => undefined);
   const loadReportFollowupContext = vi.fn(async () => ({
     title: '孤独比较一稿 报告',
     essayText: '【题目】比较两位作者如何表现孤独。\n【正文】作者甲通过寒冷与夜晚的意象表现孤独。',
     report: { totalScore: 15, maxScore: 30, responses: [], suggestions: [], nextTime: '继续。' },
   }));
   const deps: CoordinatorDependencies = {
-    answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays,
+    answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays, getLatestTask,
     listRevisions, listReports, listConversations, listDrafts,
     tryListMemories, tryUpsertExplicitMemory, deleteMemory, clearMemories,
     savePrivateDraft, deleteEssay, clearProfile,
-    reserveGradingTaskCredit, syncGradingTaskCredit, requireReportAccess, loadReportFollowupContext,
+    requirePilotReportAccess, loadReportFollowupContext,
     now: () => NOW,
     timeZone: 'Asia/Shanghai',
     ...overrides,
   };
-  return { deps, fns: { answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays, listRevisions, listReports, listConversations, listDrafts, tryListMemories, tryUpsertExplicitMemory, deleteMemory, clearMemories, savePrivateDraft, deleteEssay, clearProfile, reserveGradingTaskCredit, syncGradingTaskCredit, requireReportAccess, loadReportFollowupContext } };
+  return { deps, fns: { answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays, getLatestTask, listRevisions, listReports, listConversations, listDrafts, tryListMemories, tryUpsertExplicitMemory, deleteMemory, clearMemories, savePrivateDraft, deleteEssay, clearProfile, requirePilotReportAccess, loadReportFollowupContext } };
 }
 
+function makeTask(overrides: Partial<Task> = {}): Task {
+  return {
+    id: 'task-1', userId: 'user-1', kind: 'grading', status: 'running', stage: 'report_pending',
+    input: {}, result: null, idempotencyKey: 'k-1',
+    completedUnits: 2, totalUnits: 3, attemptCount: 1, leaseExpiresAt: null, error: null,
+    createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
+    ...overrides,
+  };
+}
+
+describe('聊天协调 · 任务进度查询', () => {
+  it('“分析进度”返回最近任务的状态与已完成/总单元数', async () => {
+    const getLatestTask = vi.fn(async () => makeTask());
+    const { deps, fns } = makeDeps({ getLatestTask });
+    const decision = await coordinateChat(makeInput({
+      message: '分析进度',
+      candidate: demand('task_progress', {}),
+    }), deps);
+    expect(decision.kind).toBe('reply');
+    expect(decision.message).toContain('最近任务');
+    expect(decision.message).toContain('作文批改');
+    expect(decision.message).toContain('已完成 2/3 个处理步骤');
+    expect(decision.message).toContain('当前阶段：已保存稿件，等待评分');
+    expect(decision.context.currentObject).toMatchObject({ type: 'task', id: 'task-1' });
+    expect(getLatestTask).toHaveBeenCalledWith('user-1');
+    expect(fns.answerQuestion).not.toHaveBeenCalled();
+  });
+
+  it('没有任务记录时如实说明，不调用答疑服务', async () => {
+    const { deps, fns } = makeDeps();
+    const decision = await coordinateChat(makeInput({
+      message: '分析进度',
+      candidate: demand('task_progress', {}),
+    }), deps);
+    expect(decision.kind).toBe('reply');
+    expect(decision.message).toContain('没有任务记录');
+    expect(fns.answerQuestion).not.toHaveBeenCalled();
+  });
+
+  it('失败任务返回可重试说明，完成批改返回总分', async () => {
+    const failedDeps = makeDeps({
+      getLatestTask: async () => makeTask({ status: 'failed', stage: 'report_pending', error: '生成内容未通过完整性校验' }),
+    });
+    const failed = await coordinateChat(makeInput({
+      message: '批改好了吗',
+      candidate: demand('task_progress', {}),
+    }), failedDeps.deps);
+    expect(failed.kind).toBe('reply');
+    expect(failed.message).toContain('可以安全重试');
+
+    const completeDeps = makeDeps({
+      getLatestTask: async () => makeTask({
+        status: 'complete', stage: 'complete', completedUnits: 3,
+        result: { totalScore: 15, maxScore: 30 },
+      }),
+    });
+    const complete = await coordinateChat(makeInput({
+      message: '批改好了吗',
+      candidate: demand('task_progress', {}),
+    }), completeDeps.deps);
+    expect(complete.kind).toBe('reply');
+    expect(complete.message).toContain('已完成');
+    expect(complete.message).toContain('总分 15/30');
+  });
+});
+
 describe('聊天协调 · 详细报告分流', () => {
-  it('信息齐全的完整批改只提供报告入口，不创建任务或预占权益', async () => {
+  it('信息齐全的完整批改只提供报告入口，校验权限且不创建任务', async () => {
     const { deps, fns } = makeDeps();
     const decision = await coordinateChat(makeInput({
       message: '帮我批改这篇 Paper 2，SL。',
@@ -147,7 +211,7 @@ describe('聊天协调 · 详细报告分流', () => {
       reportDraft: { assessmentType: 'paper2', level: 'SL', question: PAPER2_SLOTS.question },
     });
     expect(fns.createTask).not.toHaveBeenCalled();
-    expect(fns.reserveGradingTaskCredit).not.toHaveBeenCalled();
+    expect(fns.requirePilotReportAccess).toHaveBeenCalledWith('user-1');
   });
 });
 
@@ -198,10 +262,8 @@ describe('聊天协调 · 能力介绍与答疑', () => {
     expect(fns.answerQuestion).toHaveBeenCalledOnce();
     expect(fns.answerQuestion.mock.calls[0][0]).toMatchObject({ userId: 'user-1', conversationId: 'conv-1' });
     if (decision.kind === 'reply') {
-      expect(decision.structured?.qa).toMatchObject({
-        kind: 'answer',
-        thinking: ['先确定段落论证重点。'],
-      });
+      expect(decision.structured?.qa).toMatchObject({ kind: 'answer' });
+      expect(decision.structured?.qa).not.toHaveProperty('thinking');
       expect((decision.structured?.qa as { claims: Array<{ citations: unknown[] }> }).claims[0].citations).toHaveLength(1);
     }
   });
@@ -384,7 +446,7 @@ describe('聊天协调 · 仅作文正文的快速评估', () => {
     expect(decision.message).toContain('正式详细报告');
     expect(generateQuickReview).toHaveBeenCalledWith({ level: 'SL', content: ESSAY_TEXT });
     expect(fns.createTask).not.toHaveBeenCalled();
-    expect(fns.reserveGradingTaskCredit).not.toHaveBeenCalled();
+    expect(fns.requirePilotReportAccess).not.toHaveBeenCalled();
   });
 
   it('Paper 1 无任何正文时仍追问作文内容', async () => {
@@ -820,7 +882,7 @@ describe('聊天协调 · 对象与管理', () => {
     expect(decision.kind).toBe('reply');
     if (decision.kind === 'reply') expect(decision.structured).toMatchObject({ reportHandoff: true });
     expect(fns.createTask).not.toHaveBeenCalled();
-    expect(fns.reserveGradingTaskCredit).not.toHaveBeenCalled();
+    expect(fns.requirePilotReportAccess).toHaveBeenCalledWith('user-1');
   });
 
   it('模糊的作文指代列出候选而不擅自选择', async () => {
@@ -953,7 +1015,7 @@ describe('聊天协调 · 模型边界', () => {
     expect(decision.kind).toBe('reply');
     expect(JSON.stringify(decision)).not.toContain('essay-of-another-user');
     expect(fns.createTask).not.toHaveBeenCalled();
-    expect(fns.reserveGradingTaskCredit).not.toHaveBeenCalled();
+    expect(fns.requirePilotReportAccess).toHaveBeenCalledWith('user-1');
   });
 
   it('没有待确认状态时，伪造的确认意图不会执行任何删除', async () => {
@@ -970,45 +1032,27 @@ describe('聊天协调 · 模型边界', () => {
   });
 });
 
-describe('聊天协调 · 报告权益', () => {
+describe('聊天协调 · 历史报告追问', () => {
   const REPORT_OBJECT = { type: 'report' as const, id: REPORT_A.id, title: REPORT_A.title, at: NOW.toISOString() };
 
-  it('报告追问：已解锁报告加载上下文并传给答疑服务', async () => {
-    const { deps, fns } = makeDeps();
+  it('本人报告追问在撤销生成权限后仍加载上下文', async () => {
+    const requirePilotReportAccess = vi.fn(async () => { throw new Error('access revoked'); });
+    const { deps, fns } = makeDeps({ requirePilotReportAccess });
     const decision = await coordinateChat(makeInput({
       message: '这份报告里我的比较段哪里最弱？',
       candidate: demand('qa', { questionText: '这份报告里我的比较段哪里最弱？' }),
       context: { ...emptyContext(), currentObject: REPORT_OBJECT },
     }), deps);
     expect(decision.kind).toBe('reply');
-    expect(fns.requireReportAccess).toHaveBeenCalledWith('user-1', REPORT_A.id);
     expect(fns.loadReportFollowupContext).toHaveBeenCalledWith('user-1', REPORT_A.id);
     expect(fns.answerQuestion).toHaveBeenCalledOnce();
+    expect(requirePilotReportAccess).not.toHaveBeenCalled();
     const qaInput = fns.answerQuestion.mock.calls[0][0] as { reportContext?: { title: string } };
     expect(qaInput.reportContext?.title).toBe('孤独比较一稿 报告');
   });
 
-  it('报告追问：未解锁报告返回锁定文案，不调用答疑服务', async () => {
-    const { ReportAccessError } = await import('@/lib/entitlements/types');
-    const { deps, fns } = makeDeps({
-      requireReportAccess: async () => { throw new ReportAccessError('payment_required'); },
-    });
-    const decision = await coordinateChat(makeInput({
-      message: '这份报告里我的比较段哪里最弱？',
-      candidate: demand('qa', { questionText: '这份报告里我的比较段哪里最弱？' }),
-      context: { ...emptyContext(), currentObject: REPORT_OBJECT },
-    }), deps);
-    expect(decision.kind).toBe('reply');
-    expect(decision.message).toContain('解锁');
-    expect(fns.answerQuestion).not.toHaveBeenCalled();
-    expect(fns.loadReportFollowupContext).not.toHaveBeenCalled();
-  });
-
-  it('报告追问：他人报告按不存在处理，不调用答疑服务', async () => {
-    const { ReportAccessError } = await import('@/lib/entitlements/types');
-    const { deps, fns } = makeDeps({
-      requireReportAccess: async () => { throw new ReportAccessError('not_found'); },
-    });
+  it('他人报告按不存在处理，不调用答疑服务', async () => {
+    const { deps, fns } = makeDeps({ loadReportFollowupContext: async () => null });
     const decision = await coordinateChat(makeInput({
       message: '这份报告讲了什么？',
       candidate: demand('qa', { questionText: '这份报告讲了什么？' }),
@@ -1025,7 +1069,7 @@ describe('聊天协调 · 报告权益', () => {
       message: '作者意图应该怎么写进分析段落？',
       candidate: demand('qa', { questionText: '作者意图应该怎么写进分析段落？' }),
     }), deps);
-    expect(fns.requireReportAccess).not.toHaveBeenCalled();
+    expect(fns.requirePilotReportAccess).not.toHaveBeenCalled();
     const qaInput = fns.answerQuestion.mock.calls[0][0] as { reportContext?: unknown };
     expect(qaInput.reportContext).toBeUndefined();
   });

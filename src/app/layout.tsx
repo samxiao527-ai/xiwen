@@ -6,10 +6,13 @@ import './tokens.css';
 import './globals.css';
 import './marketing.css';
 import './product-shell.css';
+import './conversation-sidebar.css';
+import './chat-composer.css';
+import './chat-workspace.css';
 
 export const metadata: Metadata = {
-  title: { default: '析文 · IB 中文 A 写作私教', template: '%s · 析文' },
-  description: '依据 IB 官方评分标准，为中文 A 学生提供可核查的作文反馈与带出处答疑。',
+  title: { default: '析文 IB 中文 A 写作反馈与学习分析', template: '%s · 析文' },
+  description: '连接 IB 评分标准 文本证据与修改动作 为中文 A 学习者和教师提供可核查的作文反馈与学习轨迹',
   icons: { icon: '/brand/lexora-icon.svg' },
 };
 

@@ -3,10 +3,9 @@ import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import { sampleGradingInput, sampleReport as publicSampleReport } from '@/lib/sample-report';
 import {
   adminClient,
-  bindReportCredit,
   createStudent,
   deleteStudent,
-  grantReportCredits,
+  grantPilotAccess,
   login,
   seedReport,
 } from './helpers';
@@ -83,7 +82,7 @@ function paper1Fixture(userId: string): { input: GradingInput; report: GradingRe
 }
 
 async function seedPaper1(userId: string) {
-  await grantReportCredits(userId, 1);
+  await grantPilotAccess(userId);
   const { input, report } = paper1Fixture(userId);
   const admin = adminClient();
   const { data: essay, error: essayError } = await admin.from('essays').insert({
@@ -99,7 +98,7 @@ async function seedPaper1(userId: string) {
     guide_version: 'language-literature-2021', report, model: 'fixture',
   }).select('id').single();
   expect(reportError).toBeNull();
-  await bindReportCredit(userId, seeded!.id);
+
   return { reportId: seeded!.id as string, revisionId: revision!.id as string, input, report };
 }
 
@@ -131,11 +130,11 @@ test('锚点解读失败后保留草稿并复用请求标识，成功立即显�
     });
 
     await page.goto(`/reports/${reportId}`);
-    await page.getByRole('button', { name: '标准 A 评分证据', exact: true }).click();
+    await page.getByRole('button', { name: '批注 1 评分证据', exact: true }).click();
     const panel = page.getByRole('region', { name: '学生解读' });
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('应答 1');
-    await expect(panel).toContainText('标准 A');
+    await expect(panel).toContainText('批注 1');
     const input = panel.getByLabel('写下我的解读');
     await expect(input).toHaveAttribute('minlength', '2');
     await expect(input).toHaveAttribute('maxlength', '1000');

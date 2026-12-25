@@ -9,10 +9,7 @@ export const qaInputSchema = z.object({
   clientRequestId: z.string().trim().min(1).max(200).optional(),
 });
 
-const qaThinkingSchema = z.array(z.string().trim().min(8).max(180)).max(4).catch([]);
-
 export const qaCandidateSchema = z.object({
-  thinking: qaThinkingSchema.optional().default([]),
   claims: z.array(z.object({
     text: z.string().trim().min(1).max(1_500),
     citationIds: z.array(z.string()).max(3).default([]),
@@ -66,7 +63,6 @@ export interface ReportReflectionContext {
 export interface QaResult {
   kind: 'answer' | 'refusal';
   message: string;
-  thinking?: string[];
   claims: Array<{ text: string; citations: Citation[] }>;
   paragraphFeedback?: ParagraphFeedback | null;
   usage?: QaUsage;

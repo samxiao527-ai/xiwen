@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { Citation } from '@/lib/knowledge/types';
 import { buildWorkspaceResponse, type FeedbackTab, type ReportAnchor } from '@/lib/grading/report-workspace';
@@ -18,17 +18,41 @@ import { ReflectionPanel, type ReportReflectionTurn } from './reflection-panel';
 
 type MobileView = 'source' | 'essay' | 'feedback';
 type NavigationRequest = { anchorId: string; destination: MobileView; requestId: number };
+type LocateOrigin = { anchorId: string; kind: 'evidence' | 'suggestion' };
 
 export function ReportWorkspace({ report, reportId, title, history, revisionId, comparison = null, sample = false, gradingInput, reflectionTurns }: LongitudinalReportViewProps & { gradingInput: GradingInput | null; reflectionTurns: ReportReflectionTurn[] }) {
   const [activeResponse, setActiveResponse] = useState(0);
   const [activeTab, setActiveTab] = useState<FeedbackTab>('overview');
   const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
-  const [mobileView, setMobileView] = useState<MobileView>('feedback');
   const [citation, setCitation] = useState<Citation | null>(null);
   const [navigation, setNavigation] = useState<NavigationRequest | null>(null);
+  const [locateOrigin, setLocateOrigin] = useState<LocateOrigin | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const navigationId = useRef(0);
+  // 定位闭环：记录「定位原文/学生稿」触发按钮与「返回批注/建议」时的焦点恢复目标。
+  const locateTriggerRef = useRef<HTMLElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const isPaper1 = report.assessmentType === 'paper1';
+
+  // 中屏断点订阅走 useSyncExternalStore：初始默认视图按断点取值，
+  // 断点变化不再强制重置用户手动选择的视图（仅 Paper 2 无原文视图时回退）。
+  const subscribeMidRange = useCallback((onStoreChange: () => void) => {
+    if (typeof window === 'undefined') return () => {};
+    const query = window.matchMedia('(min-width: 821px) and (max-width: 1180px)');
+    query.addEventListener('change', onStoreChange);
+    return () => query.removeEventListener('change', onStoreChange);
+  }, []);
+  const inMidRange = useSyncExternalStore(
+    subscribeMidRange,
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 821px) and (max-width: 1180px)').matches,
+    () => false,
+  );
+  // 用户手动选择的视图；未选择前跟随当前断点默认（中屏学生稿，其余反馈）。
+  const [userView, setUserView] = useState<MobileView | null>(null);
+  const mobileView: MobileView = userView === 'source' && !isPaper1
+    ? 'essay'
+    : userView ?? (inMidRange ? 'essay' : 'feedback');
+
   const model = useMemo(
     () => buildWorkspaceResponse(report, gradingInput, activeResponse),
     [report, gradingInput, activeResponse],
@@ -39,8 +63,8 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
   const reflectionAnchor = selectedAnchor ? {
     id: selectedAnchor.id,
     label: selectedAnchor.kind === 'evidence'
-      ? `标准 ${selectedAnchor.criterion.criterion}`
-      : `修改建议 ${selectedAnchor.displayIndex + 1}`,
+      ? `批注 ${selectedAnchor.displayIndex + 1}`
+      : `建议 ${selectedAnchor.displayIndex + 1}`,
   } : null;
   const reflectionAvailable = gradingInput?.assessmentType === 'paper1'
     && Boolean(gradingInput.responses[activeResponse]);
@@ -64,10 +88,27 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
       if (!target) return;
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
-      target.focus({ preventScroll: true });
+      // 通用焦点恢复：返回回程优先把焦点还给触发按钮（如「定位学生稿」）；
+      // 触发按钮已不在文档中时回退到定位目标卡片本身。
+      const restore = restoreFocusRef.current;
+      restoreFocusRef.current = null;
+      const focusTarget = restore && restore.isConnected ? restore : target;
+      focusTarget.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [navigation]);
+
+  // 捕获阶段记录被点击的「定位原文/学生稿」按钮，作为「返回批注/建议」的焦点恢复目标。
+  function captureLocateTrigger(event: ReactMouseEvent<HTMLDivElement>) {
+    const target = event.target instanceof Element ? event.target : null;
+    const trigger = target?.closest<HTMLElement>('.report-workspace__locate');
+    if (trigger) locateTriggerRef.current = trigger;
+  }
+
+  function clearLocateState() {
+    setLocateOrigin(null);
+    locateTriggerRef.current = null;
+  }
 
   function activateAnchor(anchor: ReportAnchor, source: MobileView, feedbackTarget: 'source' | 'essay' = 'essay') {
     const destination: MobileView = source === 'feedback'
@@ -78,29 +119,64 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
     if (selectedAnchorId === anchor.id && navigation?.destination === destination) {
       setSelectedAnchorId(null);
       setNavigation(null);
+      clearLocateState();
       return;
     }
+    if (source === 'feedback') {
+      // 从批注/建议卡片定位到原文或学生稿：记录触发点供「返回批注/建议」使用。
+      setLocateOrigin({ anchorId: anchor.id, kind: anchor.kind });
+    } else {
+      // 从正文标记回到反馈：定位闭环已完成，清空返回入口。
+      clearLocateState();
+    }
     if (source !== 'feedback') setActiveTab(anchor.kind === 'evidence' ? 'annotations' : 'suggestions');
-    setMobileView(destination);
+    setUserView(destination);
     setSelectedAnchorId(anchor.id);
     navigationId.current += 1;
     setNavigation({ anchorId: anchor.id, destination, requestId: navigationId.current });
+  }
+
+  function returnFromLocate() {
+    const origin = locateOrigin;
+    if (!origin) return;
+    const anchor = [...model.evidence, ...model.suggestions].find((item) => item.id === origin.anchorId);
+    if (!anchor) {
+      // 旧报告/无建议降级：触发卡片已不存在时入口自行失效。
+      clearLocateState();
+      return;
+    }
+    setActiveTab(anchor.kind === 'evidence' ? 'annotations' : 'suggestions');
+    setUserView('feedback');
+    setSelectedAnchorId(anchor.id);
+    restoreFocusRef.current = locateTriggerRef.current;
+    locateTriggerRef.current = null;
+    setLocateOrigin(null);
+    navigationId.current += 1;
+    setNavigation({ anchorId: anchor.id, destination: 'feedback', requestId: navigationId.current });
   }
 
   function changeTab(tab: FeedbackTab) {
     setActiveTab(tab);
     setSelectedAnchorId(null);
     setNavigation(null);
+    clearLocateState();
   }
 
   function changeResponse(responseIndex: number) {
     setActiveResponse(responseIndex);
     setSelectedAnchorId(null);
     setNavigation(null);
+    clearLocateState();
+  }
+
+  function changeMobileView(view: MobileView) {
+    // 用户手动切回反馈视图视为定位闭环结束，隐藏「返回批注/建议」。
+    if (view === 'feedback') clearLocateState();
+    setUserView(view);
   }
 
   return (
-    <div className="report-workspace" ref={rootRef} data-assessment={report.assessmentType}>
+    <div className="report-workspace" ref={rootRef} data-assessment={report.assessmentType} onClickCapture={captureLocateTrigger}>
       <div className="report-workspace__screen">
         <Link className="report-back no-print" href="/reports/new"><ArrowLeft size={16} aria-hidden="true" />返回详细报告</Link>
         <header className="report-workspace__header">
@@ -110,9 +186,12 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
           </div>
           <div className="report-workspace__actions report-actions">
             {sample ? (
-              <Link className="button button-secondary" href="/reports/new">登录后批改我的作文</Link>
+              <>
+                <Link className="button button-secondary" href="/chat">免费答疑</Link>
+                <Link className="button button-secondary" href="/reports/new">机构试点详细批改</Link>
+              </>
             ) : <Link className="button button-secondary" href={`/chat?report=${reportId}`}>针对此报告提问</Link>}
-            <Button onClick={() => window.print()}>导出 PDF</Button>
+            <Button variant="secondary" onClick={() => window.print()}>导出 PDF</Button>
           </div>
         </header>
         <div className="report-workspace__toolbar">
@@ -128,12 +207,35 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
               ))}
             </div>
           ) : <span />}
+          {locateOrigin ? (
+            <button
+              type="button"
+              className="report-workspace__return"
+              onClick={returnFromLocate}
+            ><ArrowLeft size={16} aria-hidden="true" />返回批注/建议</button>
+          ) : null}
           <div className="report-workspace__mobile-view" role="group" aria-label="报告视图">
-            {isPaper1 ? <button type="button" aria-pressed={mobileView === 'source'} onClick={() => setMobileView('source')}>原文</button> : null}
-            <button type="button" aria-pressed={mobileView === 'essay'} onClick={() => setMobileView('essay')}>学生稿</button>
-            <button type="button" aria-pressed={mobileView === 'feedback'} onClick={() => setMobileView('feedback')}>反馈</button>
+            {isPaper1 ? <button type="button" aria-pressed={mobileView === 'source'} onClick={() => changeMobileView('source')}>原文</button> : null}
+            <button type="button" aria-pressed={mobileView === 'essay'} onClick={() => changeMobileView('essay')}>学生稿</button>
+            <button type="button" aria-pressed={mobileView === 'feedback'} onClick={() => changeMobileView('feedback')}>反馈</button>
           </div>
         </div>
+        {gradingInput ? (
+          <section className="report-workspace__prompt" aria-label="作文题目">
+            {gradingInput.assessmentType === 'paper1' ? (
+              <>
+                <h2>引导题</h2>
+                <p>{gradingInput.responses[activeResponse]?.guidingQuestion}</p>
+              </>
+            ) : (
+              <>
+                <h2>所答题目</h2>
+                <p>{gradingInput.question}</p>
+                <p className="report-workspace__prompt-works">《{gradingInput.works[0]}》与《{gradingInput.works[1]}》</p>
+              </>
+            )}
+          </section>
+        ) : null}
         <div className="report-workspace__grid" data-mobile-view={mobileView}>
           {isPaper1 ? (
             <SourcePanel
@@ -146,7 +248,6 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
           ) : null}
           <EssayPanel
             report={report}
-            input={gradingInput}
             model={model}
             selectedAnchorId={selectedAnchorId}
             onAnchorActivate={(anchor) => activateAnchor(anchor, 'essay')}

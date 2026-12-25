@@ -8,7 +8,20 @@ async function computed(page: import('@playwright/test').Page, selector: string,
   }, properties);
 }
 
-test.describe('Kimi 风格聊天界面', () => {
+async function expectCssValue(page: import('@playwright/test').Page, selector: string, property: string, value: string) {
+  const expected = await page.evaluate((input) => {
+    const probe = document.createElement('div');
+    probe.style.display = 'none';
+    probe.style.setProperty(input.property, input.value);
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).getPropertyValue(input.property);
+    probe.remove();
+    return resolved;
+  }, { property, value });
+  await expect(page.locator(selector).first()).toHaveCSS(property, expected);
+}
+
+test.describe('DSH 风格侧栏与聊天界面', () => {
   let student: { id: string; email: string };
 
   test.beforeEach(async ({ page }) => {
@@ -24,16 +37,16 @@ test.describe('Kimi 风格聊天界面', () => {
     await seedConversation(student.id, { title: 'Paper 1 分析', messages: [] });
     await page.goto('/chat');
 
-    const bodyStyle = await computed(page, 'body', ['background-color', 'font-size', 'line-height', 'font-family']);
-    expect(bodyStyle['background-color']).toBe('rgb(248, 250, 252)');
+    const bodyStyle = await computed(page, 'body', ['font-size', 'line-height', 'font-family']);
+    await expectCssValue(page, 'body', 'background-color', 'var(--color-canvas)');
     expect(bodyStyle['font-size']).toBe('16px');
     expect(bodyStyle['line-height']).toBe('25.6px');
     expect(bodyStyle['font-family']).toContain('PingFang SC');
 
-    const headerStyle = await computed(page, '.site-header', ['height', 'background-color', 'border-bottom-color', 'box-shadow']);
-    expect(headerStyle.height).toBe('56px');
-    expect(headerStyle['background-color']).toBe('rgb(248, 250, 252)');
-    expect(headerStyle['border-bottom-color']).toBe('rgb(226, 232, 240)');
+    const headerStyle = await computed(page, '.site-header', ['height', 'box-shadow']);
+    expect(headerStyle.height).toBe('64px');
+    await expectCssValue(page, '.site-header', 'background-color', 'rgb(255 255 255 / 88%)');
+    await expectCssValue(page, '.site-header', 'border-bottom-color', 'var(--color-border)');
     expect(headerStyle['box-shadow']).toBe('none');
 
     await expect(page.getByRole('navigation', { name: '核心功能' })).toHaveCount(0);
@@ -47,21 +60,67 @@ test.describe('Kimi 风格聊天界面', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByText(student.email)).toBeHidden();
 
-    const sidebarStyle = await computed(page, '.conversation-sidebar', ['width', 'background-color', 'border-left-color']);
-    expect(sidebarStyle.width).toBe('260px');
-    expect(sidebarStyle['background-color']).toBe('rgb(255, 255, 255)');
-    expect(sidebarStyle['border-left-color']).toBe('rgb(226, 232, 240)');
+    const sidebarStyle = await computed(page, '.conversation-sidebar', ['width']);
+    expect(sidebarStyle.width).toBe('280px');
+    await expectCssValue(page, '.conversation-sidebar', 'background-color', '#f9fafb');
+    await expectCssValue(page, '.conversation-sidebar', 'border-right-color', 'rgb(0 0 0 / 12%)');
     const itemStyle = await computed(page, '.conversation-item', ['background-color', 'border-radius']);
-    expect(itemStyle['background-color']).toBe('rgb(255, 255, 255)');
-    expect(itemStyle['border-radius']).toBe('8px');
+    expect(itemStyle['background-color']).toBe('rgba(0, 0, 0, 0)');
+    expect(itemStyle['border-radius']).toBe('12px');
     await expect(page.locator('.conversation-sidebar .conversation-item[aria-current="true"]')).toHaveCount(0);
+    await expect(page.locator('.conversation-sidebar .conversation-item').first()).toHaveCSS('height', '32px');
+    const sidebarLefts = await page.evaluate(() => ({
+      label: document.querySelector('.chat-sidebar-section-label')?.getBoundingClientRect().left,
+      title: document.querySelector('.conversation-sidebar .conversation-title')?.getBoundingClientRect().left,
+    }));
+    if (sidebarLefts.label === undefined || sidebarLefts.title === undefined) throw new Error('未找到侧栏分组标题或会话标题');
+    expect(Math.abs(sidebarLefts.label - sidebarLefts.title)).toBeLessThanOrEqual(1);
+    await expect(page.locator('.conversation-sidebar').getByText('归档', { exact: false })).toHaveCount(0);
 
     await page.getByRole('button', { name: '收起历史' }).click();
-    await expect(page.locator('.conversation-sidebar')).toHaveCSS('width', '48px');
+    await expect(page.locator('.conversation-sidebar')).toHaveCSS('width', '56px');
     await expect(page.getByRole('button', { name: '展开历史' })).toBeVisible();
+
+    await page.getByRole('button', { name: '搜索会话' }).click();
+    const search = page.getByRole('searchbox', { name: '搜索会话' });
+    await expect(search).toBeFocused();
+    await search.fill('不存在的会话名称');
+    await expect(page.locator('.conversation-sidebar .sidebar-empty')).toContainText('无匹配会话');
+    await search.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(page.locator('.conversation-sidebar .conversation-item', { hasText: 'Paper 1 分析' })).toBeVisible();
 
     await expect(page.getByText('你可以这样开始')).toBeVisible();
     await expect(page.locator('.chat-examples button')).toHaveCount(4);
+  });
+
+  test('长会话标题悬停时按 DSH 传送带滚动，移出后复位', async ({ page }) => {
+    await seedConversation(student.id, {
+      title: '一个足够长的会话标题，用来验证悬停时的传送带滚动效果以及移出后的复位行为。',
+      messages: [],
+    });
+    await page.goto('/chat');
+
+    const row = page.locator('#conversation-sidebar .conversation-entry').first();
+    const title = row.locator('.conversation-title');
+    await expect(title).not.toHaveAttribute('data-marquee');
+    await row.hover();
+    await expect(title).toHaveAttribute('data-marquee');
+
+    const metrics = await title.evaluate((element) => ({
+      range: Number.parseFloat(element.style.getPropertyValue('--conversation-marquee-range')),
+      duration: Number.parseFloat(element.style.getPropertyValue('--conversation-marquee-duration')),
+      textOverflow: getComputedStyle(element).textOverflow,
+      animation: element.firstElementChild ? getComputedStyle(element.firstElementChild).animationName : '',
+    }));
+    expect(metrics.range).toBeGreaterThan(8);
+    expect(metrics.duration).toBe(Math.round(metrics.range / 0.03));
+    expect(metrics.textOverflow).toBe('clip');
+    expect(metrics.animation).toBe('conversation-marquee-travel');
+
+    await page.mouse.move(900, 300);
+    await expect(title).not.toHaveAttribute('data-marquee');
+    await expect(title).toHaveCSS('text-overflow', 'ellipsis');
   });
 
   test('消息气泡、附件弹层与快捷键提示符合规范', async ({ page }) => {
@@ -74,29 +133,29 @@ test.describe('Kimi 风格聊天界面', () => {
     });
     await page.goto(`/chat?c=${conversationId}`);
 
-    const userBubble = await computed(page, '.message-user .message-content', ['background-color', 'border-radius', 'border-color']);
-    expect(userBubble['background-color']).toBe('rgb(240, 237, 253)');
-    expect(['12px 12px 4px 12px', '12px 12px 4px']).toContain(userBubble['border-radius']);
-    expect(userBubble['border-color']).toBe('rgba(0, 0, 0, 0)');
+    const userBubble = await computed(page, '.message-user .message-content', ['border-radius']);
+    await expectCssValue(page, '.message-user .message-content', 'background-color', 'var(--color-user-bubble)');
+    expect(userBubble['border-radius']).toBe('16px 16px 4px');
+    await expectCssValue(page, '.message-user .message-content', 'border-color', 'var(--color-border)');
 
-    const avatar = await computed(page, '.ai-avatar', ['width', 'height', 'border-radius', 'background-color']);
+    const avatar = await computed(page, '.ai-avatar', ['width', 'height', 'border-radius']);
     expect(avatar.width).toBe('32px');
     expect(avatar.height).toBe('32px');
     expect(avatar['border-radius']).toBe('8px');
-    expect(avatar['background-color']).toBe('rgb(238, 242, 255)');
+    await expectCssValue(page, '.ai-avatar', 'background-color', 'var(--color-surface-subtle)');
     await expect(page.locator('.message-assistant .message-content')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
     const input = page.getByLabel('输入消息');
-    await expect(input).toHaveAttribute('placeholder', '输入问题，Enter 发送 · Shift + Enter 换行');
+    await expect(input).toHaveAttribute('placeholder', '输入问题，或粘贴作文、段落');
     await expect(page.locator('.chat-composer-area')).not.toContainText('可拖拽文件到此处');
     await expect(page.locator('.chat-composer-area')).not.toContainText('TXT、MD、DOCX、PDF');
 
     const sendButton = page.locator('.chat-composer .button[type="submit"]');
     await expect(sendButton).toBeDisabled();
-    await expect(sendButton).toHaveCSS('background-color', 'rgba(100, 116, 139, 0.4)');
+    await expect(sendButton).toHaveCSS('background-color', 'rgb(236, 235, 232)');
     await input.fill('作者意图怎么写？');
     await expect(sendButton).toBeEnabled();
-    await expect(sendButton).toHaveCSS('background-color', 'rgb(79, 70, 229)');
+    await expectCssValue(page, '.chat-composer .button[type="submit"]', 'background-color', 'rgb(91 124 250)');
 
     await page.getByRole('button', { name: '快捷键说明' }).hover();
     await expect(page.getByRole('tooltip')).toContainText('Enter 发送');

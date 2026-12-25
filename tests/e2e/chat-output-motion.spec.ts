@@ -27,7 +27,7 @@ test.describe('聊天输出动效', () => {
     await assistant.waitFor();
     expect(await assistant.textContent()).toBe(content.replace(/\n{2,}/g, ''));
     await expect(page.locator('.stream-cursor')).toHaveCount(0);
-    await expect(page.locator('.assistant-streaming').last()).not.toHaveClass(/is-streaming/);
+    await expect(page.locator('.assistant-streaming')).toHaveCount(0);
   });
 
   test('减少动态效果时，新回复直接显示完整内容', async ({ page }) => {
@@ -114,7 +114,7 @@ test.describe('聊天输出动效', () => {
     await expect(matrix).toHaveCount(0);
   });
 
-  test('正常模式的新回复逐字 reveal，并最终完整显示', async ({ page }) => {
+  test('正常模式的新回复直接完整显示，无逐字输出光标', async ({ page }) => {
     const content = '这是一段用于检查输出节奏的长回复。'.repeat(12);
     await page.route('**/api/chat', async (route) => {
       await route.fulfill({
@@ -132,17 +132,15 @@ test.describe('聊天输出动效', () => {
     await page.goto('/chat');
     const input = page.getByLabel('输入消息');
     await input.focus();
-    await expect(page.locator('.chat-composer')).toHaveCSS('box-shadow', 'none');
-    await expect(page.locator('.chat-composer')).toHaveCSS('border-color', 'rgb(100, 116, 139)');
+    await expect(page.locator('.chat-composer')).toHaveCSS('box-shadow', 'rgba(15, 23, 42, 0.04) 0px 0px 0px 3px, rgba(15, 23, 42, 0.06) 0px 8px 28px 0px');
+    await expect(page.locator('.chat-composer')).toHaveCSS('border-color', 'rgb(217, 215, 210)');
     await expect(input).toHaveCSS('outline-style', 'none');
     await input.fill('测试正常输出动效');
     await page.getByRole('button', { name: '发送' }).click();
 
     const assistant = page.locator('.message-animated .assistant-content');
     await assistant.waitFor();
-    expect((await assistant.textContent())?.length ?? 0).toBeLessThan(content.length);
-    await expect(page.locator('.stream-cursor')).toBeVisible();
-    await expect(assistant).toHaveText(content, { timeout: 8_000 });
+    expect(await assistant.textContent()).toBe(content);
     await expect(page.locator('.stream-cursor')).toHaveCount(0);
   });
 });

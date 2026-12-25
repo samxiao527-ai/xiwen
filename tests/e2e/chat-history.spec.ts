@@ -26,7 +26,7 @@ test.describe('对话历史与工作区布局', () => {
     await expect(page.getByText('旧的问题')).toBeVisible();
     await expect(page.locator('.chat-messages').getByText('旧的回答')).toBeVisible();
     // 已有对话时不再显示首屏空态文案。
-    await expect(page.getByRole('heading', { name: '今天想解决什么写作问题？' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toHaveCount(0);
   });
 
   test('/ask 进入统一聊天并保留旧消息，新消息续写同一对话', async ({ page }) => {
@@ -101,14 +101,14 @@ test.describe('对话历史与工作区布局', () => {
     await expect(page.getByText('甲问')).toBeVisible();
     await expect(page.getByText('乙问')).toHaveCount(0);
 
-    // 桌面可收起为 48px 图标栏并展开。
+    // 桌面可收起为 56px 图标栏并展开。
     const toggle = page.getByRole('button', { name: '收起历史' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await toggle.click();
-    await expect(sidebar).toHaveCSS('width', '48px');
+    await expect(sidebar).toHaveCSS('width', '56px');
     await expect(page.getByRole('button', { name: '展开历史' })).toHaveAttribute('aria-expanded', 'false');
     await page.getByRole('button', { name: '展开历史' }).click();
-    await expect(sidebar).toHaveCSS('width', '260px');
+    await expect(sidebar).toHaveCSS('width', '280px');
   });
 
   test('390px 移动端历史收进抽屉且无横向溢出', async ({ page }) => {
@@ -222,7 +222,7 @@ test.describe('对话历史与工作区布局', () => {
 
     await page.getByRole('button', { name: '开始新对话' }).click();
     await expect(page.locator('.chat-messages').getByText('旧消息内容')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '今天想解决什么写作问题？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
   });
 
   test('/chat?revise= 从旧报告入口带回修改稿：预填正文并轻量标识当前作文', async ({ page }) => {
@@ -393,13 +393,13 @@ test.describe('对话历史与工作区布局', () => {
 
     // 响应在途时开始新对话。
     await page.getByRole('button', { name: '开始新对话' }).click();
-    await expect(page.getByRole('heading', { name: '今天想解决什么写作问题？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
 
     releaseFirst!();
     await page.waitForTimeout(200);
     // 甲的迟到响应不得落到新对话。
     await expect(page.getByText('甲的迟到回答二')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '今天想解决什么写作问题？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
 
     // 新对话的提交不应被拉回原会话（不带 conversationId）。
     await input.fill('全新的问题');

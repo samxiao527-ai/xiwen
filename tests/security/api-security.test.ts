@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertContentLength, parseJsonBody, PayloadTooLargeError, readMultipartForm } from '@/lib/api-security';
+import { assertContentLength, parseJsonBody, PayloadTooLargeError, readMultipartForm, readTextBody } from '@/lib/api-security';
 
 describe('API 请求体限制', () => {
   it('content-length 超限时在读取前返回 413 类型错误', async () => {
@@ -53,5 +53,32 @@ describe('multipart 实际读取后的体积限制', () => {
     const file = form.get('file');
     expect(file).toBeInstanceOf(File);
     expect(file instanceof File && file.size).toBeLessThan(6_000_000);
+  });
+});
+
+describe('原始文本流式字节限制', () => {
+  it('按 UTF-8 实际字节而非字符数接受边界内文本', async () => {
+    const text = '合法回调'.repeat(1_000);
+    const request = new Request('http://localhost/api/billing/webhook', { method: 'POST', body: text });
+    await expect(readTextBody(request, Buffer.byteLength(text))).resolves.toBe(text);
+  });
+
+  it('实际字节超限立即取消 reader，不等待完整缓冲', async () => {
+    let reads = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        reads += 1;
+        if (reads === 1) controller.enqueue(new Uint8Array(65));
+        else controller.enqueue(new Uint8Array(1));
+      },
+      cancel() { cancelled = true; },
+    });
+    const request = new Request('http://localhost/api/billing/webhook', {
+      method: 'POST', body, duplex: 'half',
+    } as RequestInit);
+    await expect(readTextBody(request, 64)).rejects.toBeInstanceOf(PayloadTooLargeError);
+    expect(reads).toBe(1);
+    expect(cancelled).toBe(true);
   });
 });

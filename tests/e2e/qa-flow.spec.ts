@@ -72,7 +72,7 @@ test('免费带出处答疑与未覆盖常识回答', async ({ page }) => {
 });
 
 
-test('考纲事实问题展示思考摘要与确定性答案，出处按需展开', async ({ page }) => {
+test('考纲事实问题直接展示确定性答案，旧摘要被忽略且出处按需展开', async ({ page }) => {
   const student = await createStudent();
   try {
     await login(page, student.email, student.password);
@@ -116,9 +116,9 @@ test('考纲事实问题展示思考摘要与确定性答案，出处按需展�
     await page.goto('/chat');
     await page.getByLabel('输入消息').fill('Paper 2 Criterion C 满分是多少？');
     await page.getByRole('button', { name: '发送' }).click();
-    await expect(page.locator('.message-assistant')).toContainText('重点和组织');
-    await expect(page.locator('.message-assistant')).toContainText('满分 5 分');
-    await expect(page.locator('.assistant-thinking-summary')).toContainText('先核对 Criterion C');
+    await expect(page.locator('.assistant-content')).toHaveText(message);
+    await expect(page.locator('.assistant-thinking-summary')).toHaveCount(0);
+    await expect(page.locator('.message-assistant')).not.toContainText('先核对 Criterion C');
     await expect(page.locator('.reference-chip')).toHaveCount(0);
     await expect(page.locator('.reference-section')).toHaveCount(0);
     await expect(page.locator('.citation-dialog')).toBeHidden();

@@ -30,16 +30,17 @@ test.describe('聊天输入区', () => {
   test('首屏文案、真实示例与三个基础操作', async ({ page }) => {
     await page.goto('/chat');
 
-    await expect(page.getByRole('heading', { name: '今天想解决什么写作问题？' })).toBeVisible();
-    await expect(page.getByText('可以直接提问、粘贴作文或段落，也可以上传文件。')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
+    await expect(page.getByText('粘贴作文、上传文件，或直接提问。反馈会关联评分标准与原文证据。')).toBeVisible();
     await expect(page.getByText('你可以这样开始')).toBeVisible();
-    for (const example of ['批改我的 Paper 1', '分析这个段落', '我最近作文的共性问题', '作者意图怎么写进分析']) {
+    for (const example of ['生成一份 Paper 1 详细报告', '对照标准分析这个段落', '比较多篇作文的共性问题', '结合作品证据回答一个问题']) {
       await expect(page.getByRole('button', { name: example })).toBeVisible();
     }
-    await page.getByRole('button', { name: '分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('分析这个段落');
+    await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
+    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
     await expect(page.getByRole('button', { name: '发送' })).toBeEnabled();
-    await expect(page.getByRole('button', { name: '播放 Matrix 动效' })).toBeVisible();
+    await expect(page.locator('.matrix-interactive')).toHaveCount(0);
+    await expect(page.locator('.chat-empty__examples')).toBeVisible();
     await expect(page.getByText('展开全部能力')).toHaveCount(0);
 
     await expect(page.getByRole('button', { name: '附件' })).toBeVisible();
@@ -49,8 +50,8 @@ test.describe('聊天输入区', () => {
     expect(await page.locator('.chat-composer').getByRole('button').count()).toBe(3);
 
     // 点击示例只填入输入框，不直接发送。
-    await page.getByRole('button', { name: '分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('分析这个段落');
+    await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
+    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
   });
 
   test('刷新后恢复草稿并可发送', async ({ page }) => {
@@ -290,8 +291,8 @@ test.describe('聊天输入区', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '不应读取' }) });
     });
     await page.goto('/chat');
-    await page.getByRole('button', { name: '分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('分析这个段落');
+    await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
+    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
 
     const fileInput = page.locator('#chat-attachment');
     await fileInput.setInputFiles({ name: 'essay.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
@@ -310,8 +311,8 @@ test.describe('聊天输入区', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '取消后不应填入' }) });
     });
     await page.goto('/chat');
-    await page.getByRole('button', { name: '分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('分析这个段落');
+    await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
+    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
     await page.getByLabel('输入消息').fill('');
 
     await page.locator('#chat-attachment').setInputFiles({ name: 'essay.txt', mimeType: 'text/plain', buffer: Buffer.from('作文正文') });
@@ -327,8 +328,8 @@ test.describe('聊天输入区', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '作文正文' }) });
     });
     await page.goto('/chat');
-    await page.getByRole('button', { name: '分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('分析这个段落');
+    await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
+    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
 
     await page.locator('#chat-attachment').setInputFiles(Array.from({ length: 5 }, (_, index) => ({
       name: `essay-${index + 1}.txt`,

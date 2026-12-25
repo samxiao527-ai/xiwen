@@ -12,8 +12,14 @@ import { SYLLABUS_ACCEPTANCE_CASES } from '../tests/fixtures/syllabus-facts';
 import { loadProjectEnv } from './env';
 
 loadProjectEnv();
-if (!process.env.DEEPSEEK_API_KEY) {
-  console.error('BLOCKED: 需要 DEEPSEEK_API_KEY。mocked 测试不能替代真实模型验收。');
+// —— 离线/在线口径 ——
+// 本脚本只执行在线（真实 Supabase + 真实模型）验收；离线检查（lint / typecheck / unit）
+// 绝不在这里运行，也绝不写入验收报告文件。在线结果只写入
+// docs/acceptance/sprint-0-live-<date>.json（见 writeAcceptanceReport）。
+const apiKey = (process.env.DEEPSEEK_API_KEY ?? '').trim();
+const looksLikePlaceholder = /^(sk-)?(your[-_]?(api[-_]?)?key|xxx+|placeholder|changeme|test[-_]?key)$/i.test(apiKey);
+if (!apiKey || looksLikePlaceholder) {
+  console.error('BLOCKED: 需要真实的 DEEPSEEK_API_KEY（空值或占位符一律视为未配置）。mocked 测试不能替代真实模型验收；本次真实验收未运行。');
   process.exit(1);
 }
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -137,9 +143,12 @@ async function verifyCrossEssayAnalysis(secondUserId: string): Promise<{ reading
 }
 
 async function writeAcceptanceReport(report: Record<string, unknown>): Promise<void> {
+  // 在线验收结果只写这一个文件；离线检查（lint/typecheck/unit）不得进入该文件。
   const directory = `${process.cwd()}/docs/acceptance`;
   await mkdir(directory, { recursive: true });
-  const path = `${directory}/sprint-0-live-${new Date().toISOString().slice(0, 10)}.json`;
+  const date = new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`验收日期格式异常：${date}`);
+  const path = `${directory}/sprint-0-live-${date}.json`;
   await writeFile(path, JSON.stringify({ executedAt: new Date().toISOString(), ...report }, null, 2));
   console.log(`真实验收报告：${path}`);
 }
@@ -267,6 +276,7 @@ try {
     console.error('mocked 测试不能替代真实模型验收；本次真实验收未运行。');
     process.exit(1);
   }
+  // 失败结果同样只写入 sprint-0-live-<date>.json（status: 'failed'），不混入离线检查结果。
   await writeAcceptanceReport({ status: 'failed', error: message });
   console.error(`FAILED: ${message}`);
   process.exit(1);

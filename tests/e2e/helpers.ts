@@ -2,9 +2,12 @@ import { createClient } from '@supabase/supabase-js';
 import type { Page } from '@playwright/test';
 import type { GradingReport } from '@/lib/grading/schema';
 import { ESSAY_GROUP_FIXTURES, type SeededEssayGroup } from './fixtures/essay-group';
+import { assertLocalSupabase } from '../../scripts/env';
 
 export function adminClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  assertLocalSupabase(url);
+  return createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 }
 
 export async function createStudent() {
@@ -29,30 +32,24 @@ export async function deleteStudent(id: string) {
   await adminClient().auth.admin.deleteUser(id);
 }
 
-// 付费报告：e2e 种子权益。真实跑批改流程的用例需要可用次数；seedReport 默认绑定已核销报告。
-export async function grantReportCredits(userId: string, totalCredits = 8) {
-  const { error } = await adminClient().rpc('grant_report_credits', {
-    p_user_id: userId,
-    p_order_id: `e2e-order-${crypto.randomUUID()}`,
-    p_kind: totalCredits === 1 ? 'single_report' : 'bundle_8_reports_90d',
-    p_total_credits: totalCredits,
-    p_expires_at: null,
-  });
+// 机构试点白名单：只写本地 Supabase，不创建订单或付费权益。
+export async function grantPilotAccess(userId: string) {
+  const { error } = await adminClient().from('pilot_access_grants').upsert({
+    user_id: userId,
+    institution_name: 'E2E 机构试点',
+    status: 'active',
+    granted_by: 'e2e',
+    revoked_at: null,
+  }, { onConflict: 'user_id' });
   if (error) throw error;
 }
 
-// 把一份已存在的报告绑定为「已核销」：报告卡与报告页经服务端权益校验后才可读。
-export async function bindReportCredit(userId: string, reportId: string) {
-  const admin = adminClient();
-  const { data, error } = await admin.rpc('reserve_report_credit', {
-    p_user_id: userId, p_order_id: null, p_request_id: `e2e-seed:${reportId}`,
-  });
+export async function revokePilotAccess(userId: string) {
+  const { error } = await adminClient().from('pilot_access_grants').update({
+    status: 'revoked',
+    revoked_at: new Date().toISOString(),
+  }).eq('user_id', userId);
   if (error) throw error;
-  const row = (Array.isArray(data) ? data[0] : data) as { reservation_id: string; attempt_token: string };
-  const { error: commitError } = await admin.rpc('commit_report_credit', {
-    p_reservation_id: row.reservation_id, p_attempt_token: row.attempt_token, p_report_id: reportId,
-  });
-  if (commitError) throw commitError;
 }
 
 interface SeedMessage {
@@ -149,8 +146,8 @@ export function sampleReport(userId: string): GradingReport {
 
 export async function seedReport(userId: string) {
   const admin = adminClient();
-  // 付费报告：种子用户默认持有套餐次数，两份种子报告均绑定为已核销。
-  await grantReportCredits(userId, 8);
+  // 需要新报告权限的流程使用机构试点白名单；历史报告本身不依赖该授权。
+  await grantPilotAccess(userId);
   const { data: essay, error: essayError } = await admin.from('essays').insert({ user_id: userId, course: 'language_literature', level: 'SL', assessment_type: 'paper2', title: '《作品甲》与《作品乙》：孤独的呈现' }).select().single();
   if (essayError) throw essayError;
   const revisionIds: string[] = [];
@@ -165,7 +162,6 @@ export async function seedReport(userId: string) {
   if (oldError) throw oldError;
   const { data: current, error } = await admin.from('reports').insert({ revision_id: revisionIds[1], user_id: userId, status: 'complete', total_score: 24, max_score: 30, guide_version: 'language-literature-2021', report, model: 'fixture' }).select().single();
   if (error) throw error;
-  await bindReportCredit(userId, oldReport.id as string);
-  await bindReportCredit(userId, current.id as string);
+
   return { essayId: essay.id as string, revisionId: revisionIds[1], reportId: current.id as string, oldReportId: oldReport.id as string };
 }

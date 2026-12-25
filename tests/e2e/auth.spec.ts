@@ -39,7 +39,12 @@ test('隐私政策公开可访问并写清真实数据流、供应商与删除�
   // 数据流：账号、作文、报告、对话、附件、学习记忆、用量的实际用途与保存期限
   await expect(page.getByRole('cell', { name: '作文与修订（含草稿）' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '对话与消息' })).toBeVisible();
-  await expect(page.getByRole('cell', { name: '支付记录' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '支付记录' })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: '历史订单记录（如有）' })).toBeVisible();
+  await expect(page.getByText(/账号邮箱、作文与改写记录、报告，以及历史订单记录（如有）/)).toBeVisible();
+  await expect(page.getByText(/导出文件不包含免费答疑或报告追问的对话与消息/)).toBeVisible();
+  await expect(page.getByText(/改写记录与对话数据/)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '机构试点账号与权限' })).toBeVisible();
   // 模型/OCR/云服务供应商
   await expect(page.getByText('DeepSeek', { exact: false }).first()).toBeVisible();
   await expect(page.getByText('硅基流动').first()).toBeVisible();
@@ -61,22 +66,12 @@ test('服务条款写明 AI 与未成年人边界、不代写与学术诚信', a
   await expect(page.getByText(/版本：\d{4}-\d{2}-\d{2}/)).toBeVisible();
 });
 
-test('退款规则公开可访问并写明核销与退款口径', async ({ page }) => {
-  await page.goto('/refunds');
-  await expect(page.getByRole('heading', { name: '退款规则' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '单篇报告（99 元）' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '套餐（699 元 / 8 篇 / 90 天）' })).toBeVisible();
-  await expect(page.getByText('未核销').first()).toBeVisible();
-  await expect(page.getByText('原路退回')).toBeVisible();
-  await expect(page.getByText('不自动续费')).toBeVisible();
-});
-
-test('首页页脚提供三个法律页面入口', async ({ page }) => {
+test('首页页脚提供服务条款和隐私政策入口', async ({ page }) => {
   await page.goto('/');
-  const footer = page.locator('.site-footer');
+  const footer = page.locator('.lex-footer');
   await expect(footer.getByRole('link', { name: '隐私政策' })).toHaveAttribute('href', '/privacy');
   await expect(footer.getByRole('link', { name: '服务条款' })).toHaveAttribute('href', '/terms');
-  await expect(footer.getByRole('link', { name: '退款规则' })).toHaveAttribute('href', '/refunds');
+  await expect(footer.getByRole('link', { name: '退款规则' })).toHaveCount(0);
 });
 
 test('旧 magic link 明确失效且不会建立会话', async ({ page }) => {
@@ -86,22 +81,36 @@ test('旧 magic link 明确失效且不会建立会话', async ({ page }) => {
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
 });
 
-test('登录后就当前条款版本再次同意并写入同意记录', async ({ page }) => {
+test('既有用户看到新版本同意条且无退款入口，重新同意后更新记录', async ({ page }) => {
   const { createStudent, deleteStudent, login, adminClient } = await import('./helpers');
   const { CURRENT_TERMS_VERSION } = await import('../../src/lib/account/terms');
   const student = await createStudent();
+  const oldConsentedAt = '2026-12-06T00:00:00.000Z';
   try {
+    const admin = adminClient();
+    const { error: consentSeedError } = await admin.from('consent_records').insert({
+      user_id: student.id,
+      terms_version: '2026-12-06',
+      consented_at: oldConsentedAt,
+      updated_at: oldConsentedAt,
+    });
+    expect(consentSeedError).toBeNull();
+
     await login(page, student.email, student.password);
     const gate = page.locator('.consent-gate');
     await expect(gate).toBeVisible();
+    expect(CURRENT_TERMS_VERSION).toBe('2026-12-22');
+    await expect(gate).toContainText(`条款已更新（版本 ${CURRENT_TERMS_VERSION}）`);
     await expect(gate.getByRole('link', { name: '隐私政策' })).toHaveAttribute('href', '/privacy');
+    await expect(gate.getByRole('link', { name: '退款规则' })).toHaveCount(0);
+    await expect(gate.locator('a[href="/refunds"]')).toHaveCount(0);
     await gate.getByRole('button', { name: '我已阅读并同意' }).click();
     await expect(gate).toBeHidden();
 
-    const admin = adminClient();
     const { data } = await admin.from('consent_records').select('terms_version, consented_at').eq('user_id', student.id).single();
     expect(data?.terms_version).toBe(CURRENT_TERMS_VERSION);
     expect(data?.consented_at).toBeTruthy();
+    expect(data?.consented_at).not.toBe(oldConsentedAt);
   } finally {
     await deleteStudent(student.id);
   }

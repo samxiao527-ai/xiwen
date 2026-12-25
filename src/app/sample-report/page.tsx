@@ -12,7 +12,7 @@ export default function SampleReportPage() {
   return (
     <main className="shell report-shell report-shell--workspace" id="content" tabIndex={-1}>
       <p className="sample-banner">
-        这是一份样例报告（作文为虚构）。<Link href="/chat">登录后批改你的作文</Link>，即可得到同样带出处、可导出的反馈。
+        这是一份样例报告（作文为虚构）。你可以使用<Link href="/chat">免费答疑</Link>；<Link href="/reports/new">机构试点详细批改</Link>需由机构开通，提供同样带出处、可导出的反馈。
       </p>
       <ReportView
         variant="workspace"

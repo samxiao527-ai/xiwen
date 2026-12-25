@@ -2,11 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { RevisionHistoryItem } from '@/components/revision-history';
-import {
-  listFullAccessReportIds,
-  ReportAccessError,
-  requireReportAccess,
-} from '@/lib/entitlements/service';
+// 历史详情只保留本人所有权与内容完整性校验，不依赖当前生成权限。
 import { gradingInputSchema, type GradingInput, type GradingReport } from './schema';
 
 export interface ReportComparison {
@@ -113,13 +109,6 @@ async function loadComparison(
   const previous = candidates.filter((item) => item.revisionNumber < current.essay_revisions!.revision_number).at(-1);
   if (!previous) return null;
 
-  try {
-    await requireReportAccess(userId, previous.id, admin);
-  } catch (error) {
-    if (error instanceof ReportAccessError) return null;
-    throw error;
-  }
-
   const { data, error } = await admin.from('reports')
     .select('id,user_id,status,report,essay_revisions!inner(id,essay_id,user_id,revision_number,input)')
     .eq('id', previous.id).eq('user_id', userId).maybeSingle();
@@ -174,8 +163,7 @@ export async function getOwnedReportDetail(
       }];
     });
   });
-  const fullAccessIds = await listFullAccessReportIds(admin, userId, eligible.map((item) => item.id));
-  const historyCandidates = eligible.filter((item) => fullAccessIds.has(item.id)).sort((left, right) =>
+  const historyCandidates = eligible.sort((left, right) =>
     left.revisionNumber - right.revisionNumber
     || left.createdAt.localeCompare(right.createdAt)
     || left.id.localeCompare(right.id));

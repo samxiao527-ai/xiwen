@@ -34,12 +34,6 @@ export function ReportCard({
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [printTarget, setPrintTarget] = useState(false);
-  const [focusedSuggestion, setFocusedSuggestion] = useState<string | null>(null);
-
-  function handleFocusSuggestion(key: string) {
-    setFocusedSuggestion(key);
-    window.setTimeout(() => setFocusedSuggestion((current) => current === key ? null : current), 1200);
-  }
 
   useEffect(() => {
     let alive = true;
@@ -89,29 +83,23 @@ export function ReportCard({
       {detail?.report ? (
         <>
           <p className="report-problem">
-            <strong>首要问题：</strong>
-            {detail.report.suggestions[0]?.problem ?? '这份答卷目前没有需要优先指出的结构性问题。'}
+            首要问题：{detail.report.suggestions[0]?.problem ?? '这份答卷目前没有需要优先指出的结构性问题。'}
           </p>
           {detail.report.suggestions.length ? (
             <ol className="report-suggestions">
-              {detail.report.suggestions.slice(0, 3).map((suggestion, index) => {
-                const key = `${suggestion.responseIndex}-${suggestion.paragraph}-${index}`;
-                return (
-                  <li
-                    key={key}
-                    className={focusedSuggestion === key ? 'is-focused' : ''}
-                    onClick={() => handleFocusSuggestion(key)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') handleFocusSuggestion(key); }}
-                    aria-label={`第 ${index + 1} 条修改建议，应答 ${suggestion.responseIndex + 1} 第 ${suggestion.paragraph} 段`}
-                  >
-                    <strong>第 {index + 1} 条 · 应答 {suggestion.responseIndex + 1} 第 {suggestion.paragraph} 段</strong>
-                    <p>{suggestion.problem}</p>
-                    <p>{suggestion.action}</p>
-                  </li>
-                );
-              })}
+              {detail.report.suggestions.slice(0, 3).map((suggestion, index) => (
+                <li key={`${suggestion.responseIndex}-${suggestion.paragraph}-${index}`}>
+                  <strong>第 {index + 1} 条 · 应答 {suggestion.responseIndex + 1} 第 {suggestion.paragraph} 段</strong>
+                  <p>{suggestion.problem}</p>
+                  {suggestion.sourceEvidence ? (
+                    <p className="essay-evidence">被分析原文引证 · 第 {suggestion.sourceEvidence.paragraph} 段：“{suggestion.sourceEvidence.excerpt}”</p>
+                  ) : null}
+                  {suggestion.essayEvidence ? (
+                    <p className="essay-evidence">学生稿引证 · 第 {suggestion.essayEvidence.paragraph} 段：“{suggestion.essayEvidence.excerpt}”</p>
+                  ) : null}
+                  <p>{suggestion.action}</p>
+                </li>
+              ))}
             </ol>
           ) : null}
           <div className="report-card-actions">

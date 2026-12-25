@@ -86,11 +86,11 @@ test.describe('可复核作文组 fixtures 与第二用户隔离', () => {
       await expect(page.locator('.analysis-result .analysis-incomplete')).toContainText('本次分析不完整', { timeout: 90_000 });
       await expect(page.locator('.analysis-result .analysis-incomplete')).toContainText('未能读取');
       const stages = await page.evaluate(() => (window as unknown as { __seenStages: string[] }).__seenStages);
-      expect(stages).toContain('分析范围已固定');
+      expect(stages).toContain('已确认本次分析的作文范围');
       const observed = stages.filter((stage) => /^已阅读第 \d+\/3 篇作文$/.test(stage));
       expect(observed.length).toBeGreaterThan(0);
       const firstObserved = stages.findIndex((stage) => /^已阅读第/.test(stage));
-      expect(stages.indexOf('分析范围已固定')).toBeLessThan(firstObserved);
+      expect(stages.indexOf('已确认本次分析的作文范围')).toBeLessThan(firstObserved);
 
       // 任务真实完成但标记不完整；进度条与单元数来自真实任务行。
       const { data: taskRow } = await adminClient().from('tasks').select('status,completed_units,total_units,result').eq('id', taskId).single();

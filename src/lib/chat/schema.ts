@@ -11,6 +11,7 @@ export const CHAT_TASK_KINDS = [
   'revise_essay',
   'report_history',
   'cross_essay_analysis',
+  'task_progress',
   'memory_manage',
   'conversation_manage',
   'capability_intro',

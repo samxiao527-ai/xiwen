@@ -2,10 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import {
   adminClient,
-  bindReportCredit,
   createStudent,
   deleteStudent,
-  grantReportCredits,
+  grantPilotAccess,
   login,
 } from './helpers';
 
@@ -158,7 +157,7 @@ test('本人档案逐字段搜索、零隐藏泄露、来源操作与 390px 布�
   const other = await createStudent();
   let lockedReportId = '';
   try {
-    await grantReportCredits(student.id, 8);
+    await grantPilotAccess(student.id);
     const draftFixture = paper2(student.id, 'draft');
     const draft = await insertVersion(student.id, E2E.draftTitle, draftFixture, 'saved_draft');
     const unlockedFixture = paper1(student.id);
@@ -167,8 +166,7 @@ test('本人档案逐字段搜索、零隐藏泄露、来源操作与 390px 布�
     const primaryReportId = await insertReport(student.id, unlocked.revisionId, {
       ...unlockedFixture.report, totalScore: 15,
     }, '2026-12-10T08:00:00.000Z');
-    await bindReportCredit(student.id, oldReportId);
-    await bindReportCredit(student.id, primaryReportId);
+
     await seedReflection(student.id, primaryReportId);
 
     const lockedFixture = paper2(student.id, E2E.locked);

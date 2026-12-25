@@ -4,14 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { ChatEmptyState } from '@/components/chat/chat-empty-state';
 
 describe('ChatEmptyState', () => {
-  it('renders the Matrix entry and four prompts without the retired capability disclosure', () => {
+  it('renders a direct greeting and four lightweight task prompts without decorative motion', () => {
     const html = renderToStaticMarkup(createElement(ChatEmptyState, { onChoose: () => {} }));
 
-    expect(html).toContain('aria-label="播放 Matrix 动效"');
-    expect(html).toContain('data-pulse="0"');
-    expect(html.match(/class="matrix-tile /g)).toHaveLength(6);
+    expect(html).toContain('今天想分析什么？');
+    expect(html).toContain('粘贴作文、上传文件，或直接提问。反馈会关联评分标准与原文证据。');
+    expect(html).toContain('你可以这样开始');
+    expect(html).toContain('chat-empty__examples');
     expect(html.match(/class="example-prompt"/g)).toHaveLength(4);
-    expect(html).toContain('今天想解决什么写作问题？');
+    expect(html).not.toContain('matrix-interactive');
+    expect(html).not.toContain('chat-system-line');
     expect(html).not.toContain('展开全部能力');
     expect(html).not.toContain('chat-capability-details');
   });

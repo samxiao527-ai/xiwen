@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { retrieveKnowledge } from '../src/lib/knowledge/retrieval';
 import { summarizeKnowledgeHealth, type KnowledgeSourceHealthInput } from '../src/lib/knowledge/health';
-import { loadProjectEnv } from './env';
+import { loadProjectEnv, resolveEnvFile } from './env';
 
 const KINDS = ['official_rubric', 'official_guide', 'textbook', 'sample'] as const;
 const HEALTH_QUERY = 'Paper 2 Criterion C 满分与评分要求';
@@ -42,12 +42,17 @@ async function inspectSources(admin: SupabaseClient): Promise<KnowledgeSourceHea
 }
 
 async function main() {
+  // 数据安全：先读 .env.local 取 API key，再用所选环境文件覆写 Supabase 连接值。
+  // 默认 .env.test（本地 Supabase 127.0.0.1:54321）；可用 --env <name> 或 ENV_FILE 显式选择（只读，不限制远程）。
   loadProjectEnv();
+  const envFile = resolveEnvFile('.env.test');
+  loadProjectEnv(envFile, { overwrite: true });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
     throw new Error('缺少 NEXT_PUBLIC_SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY，请先完成 Supabase 配置');
   }
+  console.error(`[knowledge-health] env=${envFile} target=${url}`);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const summary = summarizeKnowledgeHealth(await inspectSources(admin));
   const retrieval = await retrieveKnowledge({

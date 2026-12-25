@@ -30,7 +30,7 @@ export function PortfolioBrowser({ items }: { items: PortfolioItem[] }) {
             </button>
           ) : null}
         </div>
-        <p className="portfolio-search__hint">可输入 ISO 日期（YYYY-MM-DD）或卡片上显示的日期。</p>
+        <p className="portfolio-search__hint">可输入 ISO 日期（YYYY-MM-DD）或列表中显示的日期。</p>
       </div>
 
       <p className="portfolio-count" role="status" aria-label="搜索结果计数" aria-live="polite">

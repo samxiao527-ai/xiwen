@@ -54,3 +54,32 @@
   .portfolio-item__actions { flex-direction: column; }
   .portfolio-item__actions .button { inline-size: 100%; }
 }
+
+
+/* Learning archive — an evidence index rather than a stack of student cards */
+.portfolio-shell { max-inline-size: 1120px; padding-block: 44px 72px; color: var(--color-text); }
+.portfolio-header { padding-block-end: 28px; }
+.portfolio-header h1 { font-size: clamp(30px, 3vw, 36px); }
+.portfolio-header > p:last-child { max-inline-size: 720px; font-size: 14px; }
+.portfolio-browser { margin-block-start: 28px; }
+.portfolio-search { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.portfolio-search > label { font-size: 13px; font-weight: 600; }
+.portfolio-search input { border-color: var(--color-border); border-radius: 8px; }
+.portfolio-count { margin-block: 24px 0; font-family: var(--font-sans); font-size: 12px; letter-spacing: 0; }
+.portfolio-empty.empty-state { padding: 48px 0; border: 0; border-block-start: 1px solid var(--color-border); border-radius: 0; background: transparent; }
+.portfolio-list { gap: 0; border-block-start: 1px solid var(--color-border); }
+.portfolio-item { padding: 24px 4px; border: 0; border-block-end: 1px solid var(--color-border); border-radius: 0; background: transparent; }
+.portfolio-item__header h2 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.portfolio-item__header > time { font-family: var(--font-sans); font-size: 12px; }
+.portfolio-item__badges span { border-radius: 4px; background: var(--color-surface); font-family: var(--font-sans); font-size: 11px; }
+.portfolio-item__actions { margin-block-start: 16px; padding-block-start: 0; border-block-start: 0; }
+.portfolio-item__actions .button { min-block-size: 38px; padding: 7px 12px; border-color: var(--color-border); border-radius: 7px; background: transparent; color: var(--color-text); font-size: 13px; font-weight: 500; }
+.portfolio-item__actions .button:hover { border-color: var(--color-border-default); background: var(--color-hover); color: var(--color-text); }
+.portfolio-search-match { border-inline-start: 1px solid var(--color-brand); background: var(--color-brand-soft); }
+.portfolio-turn { border-radius: 7px; background: var(--color-surface); }
+@media (max-width: 600px) {
+  .portfolio-shell { padding-block: 32px 56px; }
+  .portfolio-search { padding: 0; }
+  .portfolio-item { padding: 24px 4px; }
+  .portfolio-item__actions .button { min-block-size: 44px; }
+}

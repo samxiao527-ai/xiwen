@@ -20,7 +20,7 @@ vi.mock('@/lib/auth', () => ({
   requireUser: () => Promise.resolve({ id: process.env.TEST_USER_ID, email: 'student@example.test' }),
 }));
 import { POST } from '@/app/api/reports/route';
-import { grantReportCredits } from '@/lib/entitlements/service';
+// 试点权限由本地测试授权记录提供，不经过任何支付权益。
 import { createTask } from '@/lib/tasks/runner';
 
 let admin: SupabaseClient;
@@ -34,8 +34,10 @@ describe.skipIf(!enabled)('批改报告 API', () => {
     if (error) throw error;
     userId = data.user.id;
     process.env.TEST_USER_ID = userId;
-    // 付费报告：预置充足权益，既有用例聚焦批改管线本身。
-    await grantReportCredits({ userId, orderId: `order-${crypto.randomUUID()}`, kind: 'bundle_8_reports_90d', totalCredits: 8, expiresAt: null });
+    const { error: pilotError } = await admin.from('pilot_access_grants').insert({
+      user_id: userId, institution_name: '集成测试机构', status: 'active', granted_by: 'reports-api-test',
+    });
+    expect(pilotError).toBeNull();
   });
 
   afterAll(async () => {

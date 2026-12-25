@@ -11,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:security": "vitest run tests/security",
     "test:e2e": "playwright test",
     "knowledge:verify": "tsx scripts/verify-rubrics.ts",
     "knowledge:import": "tsx scripts/import-knowledge.ts",
@@ -19,7 +22,9 @@
     "review:prepare": "tsx --conditions=react-server scripts/teacher-review.ts prepare",
     "review:grade": "tsx --conditions=react-server scripts/teacher-review.ts grade",
     "review:analyze": "tsx --conditions=react-server scripts/teacher-review.ts analyze",
-    "verify": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e"
+    "verify": "node -e \"console.error('verify 已拆分为 verify:offline 与 verify:online：离线检查（lint/typecheck/unit）与在线检查（Supabase integration/security + e2e + acceptance:live）必须分开运行、分开报告，防止混跑。'); process.exit(1)\"",
+    "verify:offline": "npm run lint && npm run typecheck && npm run test:unit",
+    "verify:online": "npm run test:integration && npm run test:security && npm run test:e2e && npm run acceptance:live"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.89",

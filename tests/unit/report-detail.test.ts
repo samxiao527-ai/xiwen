@@ -2,21 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import { getOwnedReportDetail } from '@/lib/grading/report-detail';
-import { ReportAccessError } from '@/lib/entitlements/service';
-
-const entitlementMocks = vi.hoisted(() => ({
-  listFullAccessReportIds: vi.fn(),
-  requireReportAccess: vi.fn(),
-}));
-
-vi.mock('@/lib/entitlements/service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/entitlements/service')>();
-  return {
-    ...actual,
-    listFullAccessReportIds: entitlementMocks.listFullAccessReportIds,
-    requireReportAccess: entitlementMocks.requireReportAccess,
-  };
-});
 
 const validInput: GradingInput = {
   course: 'language_literature', level: 'SL', assessmentType: 'paper2',
@@ -122,21 +107,8 @@ function adminWithInput(
   return { admin, reportQuery, historyQuery };
 }
 
-let fullAccessIds: Set<string>;
-
 beforeEach(() => {
-  fullAccessIds = new Set(['report-1']);
-  entitlementMocks.listFullAccessReportIds.mockReset();
-  entitlementMocks.listFullAccessReportIds.mockImplementation(async (
-    _admin: SupabaseClient,
-    userId: string,
-    reportIds: string[],
-  ) => {
-    expect(userId).toBe('owner');
-    return new Set(reportIds.filter((id) => fullAccessIds.has(id)));
-  });
-  entitlementMocks.requireReportAccess.mockReset();
-  entitlementMocks.requireReportAccess.mockResolvedValue(undefined);
+  vi.clearAllMocks();
 });
 
 describe('本人报告详情的作文输入', () => {
@@ -165,20 +137,16 @@ describe('本人报告详情的作文输入', () => {
   });
 });
 
-describe('报告历史授权与上一份选择', () => {
+describe('报告历史所有权与上一份选择', () => {
   it.each([
-    ['locked', {}],
-    ['released', {}],
-    ['failed', { status: 'failed' as const, grantAccess: true }],
-    ['pending', { status: 'pending' as const, grantAccess: true }],
-    ['他人报告', { reportUserId: 'other', grantAccess: true }],
-    ['他人 revision', { revisionUserId: 'other', grantAccess: true }],
-    ['其他 essay', { essayId: 'essay-other', grantAccess: true }],
+    ['failed', { status: 'failed' as const }],
+    ['pending', { status: 'pending' as const }],
+    ['他人报告', { reportUserId: 'other' }],
+    ['他人 revision', { revisionUserId: 'other' }],
+    ['其他 essay', { essayId: 'essay-other' }],
   ])('%s 旧报告不进入 history、comparison 或响应分数', async (_label, options) => {
-    const { grantAccess = false, ...candidateOptions } = options;
-    const previous = candidate(candidateOptions);
+    const previous = candidate(options);
     const { admin, reportQuery, historyQuery } = adminWithInput(validInput, 'complete', [previous, currentCandidate()]);
-    if (grantAccess) fullAccessIds.add('previous');
     const detail = await getOwnedReportDetail(admin, 'owner', 'report-1');
     expect(detail?.history.map((item) => item.id)).toEqual(['report-1']);
     expect(detail?.comparison).toBeNull();
@@ -187,18 +155,15 @@ describe('报告历史授权与上一份选择', () => {
     const historySelection = historyQuery.select.mock.calls[0][0] as string;
     expect(historySelection).not.toContain('input');
     expect(historySelection).not.toMatch(/(?:^|[,(])report(?:,|\))/);
-    expect(entitlementMocks.requireReportAccess).not.toHaveBeenCalled();
   });
 
-  it('已解锁 previous 经独立授权后才返回完整报告和解析输入', async () => {
-    fullAccessIds.add('previous');
+  it('本人 previous 不依赖当前生成权限，仍返回完整报告和解析输入', async () => {
     const { admin, reportQuery } = adminWithInput(validInput, 'complete', [currentCandidate(), candidate()], previousRow());
     const detail = await getOwnedReportDetail(admin, 'owner', 'report-1');
     expect(detail?.comparison).toEqual({
       previousReportId: 'previous', previousRevisionNumber: 1,
       previous: { report: previousReport, gradingInput: validInput },
     });
-    expect(entitlementMocks.requireReportAccess).toHaveBeenCalledWith('owner', 'previous', admin);
     expect(reportQuery.maybeSingle).toHaveBeenCalledTimes(2);
   });
 
@@ -209,23 +174,11 @@ describe('报告历史授权与上一份选择', () => {
       id: `future-${index}`, revisionId: `future-revision-${index}`, revisionNumber: index + 3,
       createdAt: `2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`,
     }));
-    for (const id of ['previous-a', 'previous', ...many.map((item) => item.reports[0].id)]) fullAccessIds.add(id);
     const { admin, reportQuery } = adminWithInput(validInput, 'complete', [currentCandidate(), tiedB, ...many, tiedA], previousRow({ id: 'previous-a', revisionId: 'revision-1a' }));
     const detail = await getOwnedReportDetail(admin, 'owner', 'report-1');
     expect(detail?.comparison?.previousReportId).toBe('previous-a');
     expect(detail?.history.map((item) => item.id)).toEqual(['previous', 'previous-a', 'report-1', ...many.map((item) => item.reports[0].id)]);
-    expect(entitlementMocks.listFullAccessReportIds).toHaveBeenCalledTimes(1);
-    expect(entitlementMocks.requireReportAccess).toHaveBeenCalledTimes(1);
     expect(reportQuery.maybeSingle).toHaveBeenCalledTimes(2);
-  });
-
-  it('二次授权拒绝时不读取 previous 完整正文', async () => {
-    fullAccessIds.add('previous');
-    entitlementMocks.requireReportAccess.mockRejectedValue(new ReportAccessError('payment_required'));
-    const { admin, reportQuery } = adminWithInput(validInput, 'complete', [candidate(), currentCandidate()], previousRow());
-    const detail = await getOwnedReportDetail(admin, 'owner', 'report-1');
-    expect(detail?.comparison).toBeNull();
-    expect(reportQuery.maybeSingle).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -235,7 +188,6 @@ describe('报告历史授权与上一份选择', () => {
     ['跨 essay 完整行', previousRow({ essayId: 'essay-other' }), previousReport.nextTime],
     ['revision 不一致', previousRow({ revisionId: 'revision-other' }), previousReport.nextTime],
   ])('%s 安全降级且不泄露原始内容', async (_label, previous, secret) => {
-    fullAccessIds.add('previous');
     const { admin } = adminWithInput(validInput, 'complete', [candidate(), currentCandidate()], previous);
     const detail = await getOwnedReportDetail(admin, 'owner', 'report-1');
     expect(detail?.comparison).toBeNull();

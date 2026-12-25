@@ -41,7 +41,7 @@ import { GET as conversationsRoute } from '@/app/api/conversations/route';
 import { GET as conversationDetailRoute } from '@/app/api/conversations/[id]/route';
 import { createTask, runNextTaskUnit } from '@/lib/tasks/runner';
 import { saveQaResult } from '@/lib/qa/store';
-import { grantReportCredits } from '@/lib/entitlements/service';
+// 试点权限由本地测试授权记录提供，不经过任何支付权益。
 
 const report: GradingReport = {
   userId: 'pending', assessmentType: 'paper2', level: 'SL', totalScore: 15, maxScore: 30,
@@ -111,8 +111,10 @@ describe.skipIf(!enabled)('统一聊天 API', () => {
     if (second.error) throw second.error;
     otherUserId = second.data.user.id;
     authState.userId = userId;
-    // 付费报告：预置充足权益，既有用例聚焦聊天管线本身。
-    await grantReportCredits({ userId, orderId: `order-${crypto.randomUUID()}`, kind: 'bundle_8_reports_90d', totalCredits: 8, expiresAt: null });
+    const { error: pilotError } = await admin.from('pilot_access_grants').insert({
+      user_id: userId, institution_name: '集成测试机构', status: 'active', granted_by: 'chat-api-test',
+    });
+    expect(pilotError).toBeNull();
   });
 
   beforeEach(async () => {

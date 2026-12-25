@@ -4,14 +4,30 @@ const EMAIL = 'student@example.com';
 const PASSWORD = 'correct-horse-battery';
 const ACCEPTED = '如果该邮箱可以接收邮件，我们已发送操作指引，请查收。';
 
-test('营销首页展示截图版本文案和聊天入口，不内嵌登录表单', async ({ page }) => {
+test('营销首页以机构试点为 CTA 并保留完整样例和免费答疑', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('作文写完了');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('下一稿怎么改');
-  await expect(page.getByRole('link', { name: '开始批改' })).toHaveAttribute('href', '/reports/new');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('让每一句反馈');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('都有依据');
+  await expect(page.getByRole('link', { name: '申请机构试点', exact: true })).toHaveAttribute('href', 'mailto:samxiaolexora@outlook.com');
+  await expect(page.getByRole('link', { name: '预约学校演示', exact: true })).toHaveAttribute('href', 'mailto:samxiaolexora@outlook.com');
+  await expect(page.getByRole('link', { name: '机构试点', exact: true })).toHaveAttribute('href', 'mailto:samxiaolexora@outlook.com');
+  await expect(page.getByRole('link', { name: '打开完整样例' })).toHaveAttribute('href', '/sample-report');
+  await expect(page.getByRole('link', { name: '先试试免费答疑' })).toHaveAttribute('href', '/chat');
+  const description = page.locator('.marketing-hero-description');
+  for (const text of ['Paper 1', 'Paper 2', '通常 60 秒', '总评', '原文证据', '逐段建议', '机构试点']) {
+    await expect(description).toContainText(text);
+  }
   await expect(page.getByRole('link', { name: '登录', exact: true })).toHaveAttribute('href', '/login');
   await expect(page.getByRole('button', { name: '登录', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '登录后保存你的学习轨迹' })).toHaveCount(0);
+});
+
+test('免费答疑 CTA 保留登录回跳，机构咨询使用既有客服邮箱', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.marketing-hero-actions').getByRole('link', { name: '先试试免费答疑' }).click();
+  await expect(page).toHaveURL(/\/login\?auth=required&next=%2Fchat/);
+  await expect(page.getByRole('heading', { name: '登录后保存你的学习轨迹' })).toBeVisible();
+  await expect(page.getByText(/详细报告权限由机构为试点账号开通/)).toBeVisible();
 });
 
 test('未登录聊天深链跳独立登录页并保留完整回跳地址', async ({ page }) => {
@@ -75,13 +91,13 @@ test('未验证邮箱可直接重发验证邮件', async ({ page }) => {
   expect(resendBody.consent).toBeTruthy();
 });
 
-test('注册校验确认密码和条款，成功只显示统一邮件受理结果', async ({ page }) => {
+test('注册校验确认密码和条款，成功后用验证指引替代表单', async ({ page }) => {
   let body: Record<string, unknown> = {};
   await page.route('**/api/auth/register', async (route) => {
     body = route.request().postDataJSON();
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, message: ACCEPTED }) });
   });
-  await page.goto('/login');
+  await page.goto('/login?next=%2Freports%2Fnew');
   await page.getByRole('tab', { name: '注册' }).click();
   await page.getByLabel('邮箱').fill(EMAIL);
   await page.getByLabel('密码', { exact: true }).fill(PASSWORD);
@@ -94,11 +110,19 @@ test('注册校验确认密码和条款，成功只显示统一邮件受理结�
   const panel = page.locator('.auth-panel');
   await expect(panel.getByRole('link', { name: '服务条款' })).toHaveAttribute('href', '/terms');
   await expect(panel.getByRole('link', { name: '隐私政策' })).toHaveAttribute('href', '/privacy');
-  await expect(panel.getByRole('link', { name: '退款规则' })).toHaveAttribute('href', '/refunds');
+  await expect(panel.getByRole('link', { name: '退款规则' })).toHaveCount(0);
+  await expect(panel.getByText(/详细报告权限由机构为试点账号开通/)).toBeVisible();
   await page.getByLabel(/我已阅读并同意/).check();
   await page.getByRole('button', { name: '注册并发送验证邮件' }).click();
   await expect(page.getByRole('status')).toContainText(ACCEPTED);
-  expect(body).toMatchObject({ email: EMAIL, password: PASSWORD, next: '/chat' });
+  await expect(page.getByRole('button', { name: '注册并发送验证邮件' })).toHaveCount(0);
+  const steps = page.getByRole('list', { name: '注册后的验证步骤' });
+  await expect(steps).toContainText('查收验证邮件并检查垃圾邮件');
+  await expect(steps).toContainText('点击验证链接');
+  await expect(steps).toContainText('验证后继续使用');
+  await expect(page.getByRole('button', { name: '重新发送验证邮件' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '验证后继续' })).toHaveAttribute('href', '/reports/new');
+  expect(body).toMatchObject({ email: EMAIL, password: PASSWORD, next: '/reports/new' });
   expect(body.consent).toBeTruthy();
 });
 

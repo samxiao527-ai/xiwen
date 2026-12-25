@@ -39,6 +39,15 @@ describe('用户可见中文错误', () => {
     const message = toUserErrorMessage(new Error('report_pending: unexpected token <html>'), 'task');
     expect(message).toBe('任务暂时无法完成，请稍后重试；已保存的内容不受影响。');
   });
+
+  it('试点权限错误说明新报告受限并保留历史与免费答疑', () => {
+    const cause = Object.assign(new Error('denied'), { status: 403, code: 'PILOT_REPORT_ACCESS_REQUIRED' });
+    const message = toUserErrorMessage(cause, 'grading');
+    expect(message).toContain('机构试点');
+    expect(message).toContain('历史报告');
+    expect(message).toContain('免费答疑');
+    expect(message).not.toMatch(/99|699|购买|退款/);
+  });
 });
 
 describe('服务端安全日志元数据', () => {
@@ -59,7 +68,7 @@ describe('任务阶段中文名', () => {
     ['report_pending', '已保存稿件，等待评分'],
     ['auto_retry', '评分较慢，正在自动重试'],
     ['revision_saved', '稿件已保存'],
-    ['snapshot_ready', '分析范围已固定'],
+    ['snapshot_ready', '已确认本次分析的作文范围'],
     ['complete', '已完成'],
   ])('%s 映射为中文', (stage, expected) => {
     expect(taskStageLabel(stage)).toBe(expected);

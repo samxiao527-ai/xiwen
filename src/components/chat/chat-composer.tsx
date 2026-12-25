@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Paperclip, SendHorizontal, Square } from 'lucide-react';
+import { ArrowUp, Plus, Square } from 'lucide-react';
 import type { ObjectPointer } from '@/lib/chat/schema';
 import { Button } from '@/components/ui/button';
 import { ComposerTooltip } from '@/components/ui/chat-primitives';
@@ -43,6 +43,8 @@ export interface ChatComposerProps {
   onValueChange: (value: string) => void;
   draftReady: boolean;
   loading: boolean;
+  /** Changes the textarea min-height between the landing and conversation layouts. */
+  variant?: 'landing' | 'conversation';
   onCancel: () => void;
   onSend: (text: string, attachments: AttachmentChipState[]) => Promise<SendOutcome>;
 }
@@ -59,6 +61,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   onValueChange,
   draftReady,
   loading,
+  variant = 'conversation',
   onCancel,
   onSend,
 }, ref) {
@@ -67,9 +70,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   const [seenKey, setSeenKey] = useState(draftKey);
   const [uploadNotice, setUploadNotice] = useState('');
   const [attachOpen, setAttachOpen] = useState(false);
-  const [showKeyboardHint, setShowKeyboardHint] = useState(true);
   const [sendPressed, setSendPressed] = useState(false);
-  const [phantomText, setPhantomText] = useState<string | null>(null);
   const attachmentsRef = useRef(attachments);
   const uploadControllers = useRef(new Map<string, AbortController>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -77,7 +78,6 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   const attachRef = useRef<HTMLDivElement>(null);
   const attachButtonRef = useRef<HTMLButtonElement>(null);
   const lastCompositionEnd = useRef<number | null>(null);
-  const phantomTimerRef = useRef<number | null>(null);
 
   useImperativeHandle(ref, () => ({
     addFiles,
@@ -92,22 +92,6 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
     setAttachments(restored);
     setUploadNotice('');
   }
-
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 700px)');
-    function updateKeyboardHint() {
-      let shortcutsSeen = false;
-      try { shortcutsSeen = localStorage.getItem('xiwen:composer-shortcuts-seen') === '1'; } catch { /* 存储不可用时仍按当前媒体状态显示。 */ }
-      setShowKeyboardHint(media.matches && !shortcutsSeen);
-    }
-    updateKeyboardHint();
-    media.addEventListener('change', updateKeyboardHint);
-    window.addEventListener('storage', updateKeyboardHint);
-    return () => {
-      media.removeEventListener('change', updateKeyboardHint);
-      window.removeEventListener('storage', updateKeyboardHint);
-    };
-  }, []);
 
   useEffect(() => {
     const controllers = uploadControllers.current;
@@ -140,7 +124,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, AUTO_GROW_MAX_PX)}px`;
-  }, [value]);
+  }, [value, variant]);
 
   // 草稿按对话分键保存；成功的发送由提交处清除。
   useEffect(() => {
@@ -230,17 +214,9 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
     const ready = attachments.filter((chip) => chip.status === 'ready');
     if (!value.trim() && ready.length === 0) return;
 
-    // 发送按钮按下回弹动画
+    // 仅保留清晰的按压反馈，不让装饰动效打断输入。
     setSendPressed(true);
-    window.setTimeout(() => setSendPressed(false), 150);
-
-    // 输入框文本向上飘出效果：在清空前捕获并展示幻影文本
-    const textToSend = value.trim();
-    if (textToSend) {
-      setPhantomText(textToSend);
-      if (phantomTimerRef.current) window.clearTimeout(phantomTimerRef.current);
-      phantomTimerRef.current = window.setTimeout(() => setPhantomText(null), 360);
-    }
+    window.setTimeout(() => setSendPressed(false), 120);
 
     const outcome = await onSend(value, attachments);
     // 只有响应落在发送时所属会话时才清空当前草稿；已切换或失败都保留输入。
@@ -272,7 +248,26 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
         </ul>
       ) : null}
       {uploadNotice ? <p className="composer-hint" role="status">{uploadNotice}</p> : null}
-      {phantomText ? <p className="composer-phantom" aria-hidden="true">{phantomText}</p> : null}
+      <label htmlFor="chat-input" className="visually-hidden">输入消息</label>
+      <textarea
+        ref={textareaRef}
+        id="chat-input"
+        name="message"
+        rows={1}
+        enterKeyHint="enter"
+        maxLength={20_000}
+        value={value}
+        placeholder="输入问题，或粘贴作文、段落"
+        onChange={(event) => onValueChange(event.target.value)}
+        onCompositionEnd={(event) => { lastCompositionEnd.current = event.timeStamp; }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey) return;
+          event.preventDefault();
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+          if (lastCompositionEnd.current !== null && Math.abs(event.timeStamp - lastCompositionEnd.current) < 50) return;
+          event.currentTarget.form?.requestSubmit();
+        }}
+      />
       <div className="composer-row">
         <div className="composer-attach-wrap" ref={attachRef}>
           <button
@@ -285,8 +280,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
             onClick={() => setAttachOpen((current) => !current)}
             disabled={attachments.length >= MAX_ATTACHMENTS}
           >
-            <Paperclip size={16} aria-hidden="true" />
-            <span>附件</span>
+            <Plus size={18} strokeWidth={1.9} aria-hidden="true" />
           </button>
           {attachOpen ? (
             <div className="composer-attach-popover" id="composer-attach-popover" data-attach-popover>
@@ -309,32 +303,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
             event.target.value = '';
           }}
         />
-        <label htmlFor="chat-input" className="visually-hidden">输入消息</label>
-        <textarea
-          ref={textareaRef}
-          id="chat-input"
-          name="message"
-          rows={1}
-          enterKeyHint="enter"
-          maxLength={20_000}
-          value={value}
-          placeholder={showKeyboardHint ? '输入问题，Enter 发送 · Shift + Enter 换行' : '输入问题，或粘贴作文、段落'}
-          onChange={(event) => {
-            onValueChange(event.target.value);
-            if (showKeyboardHint) {
-              setShowKeyboardHint(false);
-              try { localStorage.setItem('xiwen:composer-shortcuts-seen', '1'); } catch { /* 输入行为不受本地存储限制影响。 */ }
-            }
-          }}
-          onCompositionEnd={(event) => { lastCompositionEnd.current = event.timeStamp; }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey) return;
-            event.preventDefault();
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            if (lastCompositionEnd.current !== null && Math.abs(event.timeStamp - lastCompositionEnd.current) < 50) return;
-            event.currentTarget.form?.requestSubmit();
-          }}
-        />
+        <span className="composer-row-spacer" aria-hidden="true" />
         <ComposerTooltip label="Enter 发送 · Shift + Enter 换行" />
         {loading ? (
           <Button
@@ -351,7 +320,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
           </Button>
         ) : (
           <Button type="submit" className={`composer-send${sendPressed ? ' is-pressed' : ''}`} aria-label="发送" disabled={!canSend}>
-            <SendHorizontal size={17} aria-hidden="true" />
+            <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
           </Button>
         )}
       </div>

@@ -42,6 +42,9 @@ test('保存失败保留输入，成功后续保存复用 essayId，编辑清除
     await save.click();
     await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/reports\/new$/);
+    await expect(page.getByText('本次批改', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '生成详细报告', exact: true })).toBeVisible();
+    await expect(page.getByText('修改稿重新批改', { exact: true })).toHaveCount(0);
 
     await page.locator('#content-0').fill(`${original}\n新增一段修改。`);
     await expect(page.getByText('草稿已保存', { exact: true })).toHaveCount(0);
@@ -53,6 +56,54 @@ test('保存失败保留输入，成功后续保存复用 essayId，编辑清除
     expect(bodies[0].essayId).toBeUndefined();
     expect(bodies[2].essayId).toBe(essayId);
     expect(reportRequests).toBe(0);
+  } finally {
+    await deleteStudent(student.id);
+  }
+});
+
+test('HL 切到 SL 保存只提交第一篇，切回 HL 恢复第二篇输入', async ({ page }) => {
+  const student = await openComposer(page);
+  const secondResponse = {
+    sourceText: '雨停之后，主人公沿着空荡的长街寻找已经搬迁的旧书店。',
+    guidingQuestion: '作者如何通过空间描写表现人物的失落？',
+    content: '作者以空荡长街和紧闭店门构成冷清空间，借主人公反复寻找旧书店的动作表现失落。',
+  };
+  const bodies: Array<Record<string, unknown>> = [];
+  try {
+    const firstResponse = {
+      sourceText: await page.locator('#source-0').inputValue(),
+      guidingQuestion: await page.locator('#question-0').inputValue(),
+      content: await page.locator('#content-0').inputValue(),
+    };
+    await page.route('**/api/drafts', async (route) => {
+      bodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ essayId: crypto.randomUUID(), revisionId: crypto.randomUUID() }),
+      });
+    });
+
+    await page.getByRole('radio', { name: 'HL', exact: true }).check();
+    await page.locator('#source-1').fill(secondResponse.sourceText);
+    await page.locator('#question-1').fill(secondResponse.guidingQuestion);
+    await page.locator('#content-1').fill(secondResponse.content);
+
+    await page.getByRole('radio', { name: 'SL', exact: true }).check();
+    await expect(page.locator('#source-1')).toHaveCount(0);
+    await expect(page.locator('#question-1')).toHaveCount(0);
+    await expect(page.locator('#content-1')).toHaveCount(0);
+
+    await page.getByRole('button', { name: '保存草稿', exact: true }).click();
+    await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({ level: 'SL', assessmentType: 'paper1' });
+    expect(bodies[0].responses).toEqual([firstResponse]);
+
+    await page.getByRole('radio', { name: 'HL', exact: true }).check();
+    await expect(page.locator('#source-1')).toHaveValue(secondResponse.sourceText);
+    await expect(page.locator('#question-1')).toHaveValue(secondResponse.guidingQuestion);
+    await expect(page.locator('#content-1')).toHaveValue(secondResponse.content);
   } finally {
     await deleteStudent(student.id);
   }

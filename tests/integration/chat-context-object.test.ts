@@ -35,7 +35,7 @@ vi.mock('@/lib/qa/service', async (importOriginal) => ({
 vi.mock('@/lib/grading/service', () => ({ gradeEssay: grade }));
 
 import { POST as chatRoute } from '@/app/api/chat/route';
-import { grantReportCredits } from '@/lib/entitlements/service';
+// 试点权限由本地测试授权记录提供，不经过任何支付权益。
 
 const report: GradingReport = {
   userId: 'pending', assessmentType: 'paper2', level: 'SL', totalScore: 15, maxScore: 30,
@@ -95,8 +95,10 @@ describe.skipIf(!enabled)('聊天 contextObject 播种（旧 ?revise= / ?report=
     if (second.error) throw second.error;
     otherUserId = second.data.user.id;
     authState.userId = userId;
-    // 付费报告：预置充足权益，既有用例聚焦聊天播种行为本身。
-    await grantReportCredits({ userId, orderId: `order-${crypto.randomUUID()}`, kind: 'bundle_8_reports_90d', totalCredits: 8, expiresAt: null });
+    const { error: pilotError } = await admin.from('pilot_access_grants').insert({
+      user_id: userId, institution_name: '集成测试机构', status: 'active', granted_by: 'chat-context-test',
+    });
+    expect(pilotError).toBeNull();
   });
 
   beforeEach(() => {

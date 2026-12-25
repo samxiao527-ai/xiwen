@@ -141,7 +141,6 @@ export function UserMenu({ email, signOutAction = '/auth/signout' }: { email: st
             <ScrollText size={14} aria-hidden="true" />
             <a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
             <a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a>
-            <a href="/refunds" target="_blank" rel="noopener noreferrer">退款规则</a>
           </div>
           <button type="button" className="user-menu-item user-menu-danger" onClick={() => { setDeleteConfirm(true); setDeleteStatus(''); setDeleteEmail(''); }}>
             <Trash2 size={15} aria-hidden="true" />
@@ -149,7 +148,7 @@ export function UserMenu({ email, signOutAction = '/auth/signout' }: { email: st
           </button>
           {deleteConfirm ? (
             <div className="user-menu-confirm">
-              <p>注销将永久删除你的作文、报告、对话与学习记忆，仅依法保留必要交易字段，无法恢复。请输入本人邮箱确认。</p>
+              <p>注销将永久删除你的作文、报告、对话与学习记忆，无法恢复。请输入本人邮箱确认。</p>
               <input
                 type="email"
                 aria-label="输入本人邮箱确认注销"

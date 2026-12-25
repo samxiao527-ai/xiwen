@@ -1,7 +1,7 @@
 import { UnauthorizedError, requireUser } from '@/lib/auth';
 import { getOwnedTask, runNextTaskUnit, TaskConflictError, TaskNotFoundError } from '@/lib/tasks/runner';
 import { isTerminalStatus } from '@/lib/tasks/schema';
-import { EntitlementError, reserveGradingTaskCredit, syncGradingTaskCredit } from '@/lib/entitlements/service';
+import { PilotReportAccessError, requirePilotReportAccess } from '@/lib/access/pilot';
 
 export const maxDuration = 300;
 
@@ -10,18 +10,15 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const user = await requireUser();
     const { id } = await params;
     const existing = await getOwnedTask(id, user.id);
-    // 执行单元前确保批改任务持有有效预占：无可用次数 402，不推进任何单元。
+    // 先校验任务所有权，再检查当前试点权限；撤销后不得经 run 继续生成报告。
     if (existing.kind === 'grading' && !isTerminalStatus(existing.status)) {
-      await reserveGradingTaskCredit(user.id, existing.idempotencyKey);
+      await requirePilotReportAccess(user.id);
     }
     const task = await runNextTaskUnit(id, user.id);
-    if (task.kind === 'grading') {
-      await syncGradingTaskCredit(user.id, task.idempotencyKey, task);
-    }
     return Response.json({ task });
   } catch (error) {
-    if (error instanceof EntitlementError) {
-      return Response.json({ error: '批改任务需要可用的报告次数（单篇 99 元，或 90 天 8 篇 699 元）。', code: error.code }, { status: error.status });
+    if (error instanceof PilotReportAccessError) {
+      return Response.json({ error: '当前账号未加入机构试点，无法运行新的详细报告任务；历史报告仍可使用。', code: error.code }, { status: error.status });
     }
     if (error instanceof UnauthorizedError) return Response.json({ error: '请先登录' }, { status: 401 });
     if (error instanceof TaskNotFoundError) return Response.json({ error: '任务不存在或无权访问' }, { status: 404 });

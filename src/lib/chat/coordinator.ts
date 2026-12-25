@@ -4,16 +4,11 @@ import type { QaResult, ReportFollowupContext } from '@/lib/qa/schema';
 import { answerQuestion } from '@/lib/qa/service';
 import { fetchRubricChunks, retrieveKnowledge } from '@/lib/knowledge/retrieval';
 import { isSyllabusQuestion } from '@/lib/knowledge/syllabus-facts';
-import { serverErrorMetadata, toUserErrorMessage } from '@/lib/ui-errors';
+import { serverErrorMetadata, taskStageLabel, toUserErrorMessage } from '@/lib/ui-errors';
 import { generateQaCandidate } from '@/lib/qa/generate';
 import { createTask, runNextTaskUnit } from '@/lib/tasks/runner';
 import type { Task } from '@/lib/tasks/schema';
-import {
-  ReportAccessError,
-  requireReportAccess,
-  reserveGradingTaskCredit,
-  syncGradingTaskCredit,
-} from '@/lib/entitlements/service';
+import { requirePilotReportAccess } from '@/lib/access/pilot';
 import {
   clearMemories,
   deleteMemory,
@@ -79,9 +74,7 @@ export interface CoordinatorDependencies {
   generateQuickReview?: (input: { level: 'SL' | 'HL'; content: string }) => Promise<string>;
   createTask?: (input: { userId: string; kind: 'grading' | 'cross_essay_analysis'; idempotencyKey: string; input: unknown }) => Promise<Task>;
   runNextTaskUnit?: (taskId: string, userId: string) => Promise<Task>;
-  reserveGradingTaskCredit?: (userId: string, taskKey: string) => Promise<unknown>;
-  syncGradingTaskCredit?: (userId: string, taskKey: string, task: Task) => Promise<void>;
-  requireReportAccess?: (userId: string, reportId: string) => Promise<void>;
+  requirePilotReportAccess?: (userId: string) => Promise<void>;
   loadReportFollowupContext?: (userId: string, reportId: string) => Promise<ReportFollowupContext | null>;
   listObjects?: (userId: string) => Promise<ChatObject[]>;
   listRevisions?: (userId: string, essayId: string) => Promise<RevisionSummary[]>;
@@ -89,6 +82,7 @@ export interface CoordinatorDependencies {
   listConversations?: (userId: string) => Promise<Array<{ id: string; title: string; updatedAt: string }>>;
   listDrafts?: (userId: string) => Promise<Awaited<ReturnType<typeof listPrivateDrafts>>>;
   listScopeEssays?: (userId: string, request: unknown, now: Date, timeZone: string) => Promise<AnalysisSnapshotItem[]>;
+  getLatestTask?: (userId: string) => Promise<Task | null>;
   tryListMemories?: (userId: string) => Promise<{ memories: Memory[]; warning: MemoryWarning | null }>;
   tryUpsertExplicitMemory?: (userId: string, input: unknown) => Promise<{ memory: Memory | null; created: boolean; warning: MemoryWarning | null }>;
   deleteMemory?: (userId: string, memoryId: string) => Promise<void>;
@@ -107,9 +101,7 @@ interface ResolvedDependencies {
   generateQuickReview: NonNullable<CoordinatorDependencies['generateQuickReview']>;
   createTask: NonNullable<CoordinatorDependencies['createTask']>;
   runNextTaskUnit: NonNullable<CoordinatorDependencies['runNextTaskUnit']>;
-  reserveGradingTaskCredit: NonNullable<CoordinatorDependencies['reserveGradingTaskCredit']>;
-  syncGradingTaskCredit: NonNullable<CoordinatorDependencies['syncGradingTaskCredit']>;
-  requireReportAccess: NonNullable<CoordinatorDependencies['requireReportAccess']>;
+  requirePilotReportAccess: NonNullable<CoordinatorDependencies['requirePilotReportAccess']>;
   loadReportFollowupContext: NonNullable<CoordinatorDependencies['loadReportFollowupContext']>;
   listObjects: NonNullable<CoordinatorDependencies['listObjects']>;
   listRevisions: NonNullable<CoordinatorDependencies['listRevisions']>;
@@ -117,6 +109,7 @@ interface ResolvedDependencies {
   listConversations: NonNullable<CoordinatorDependencies['listConversations']>;
   listDrafts: NonNullable<CoordinatorDependencies['listDrafts']>;
   listScopeEssays: NonNullable<CoordinatorDependencies['listScopeEssays']>;
+  getLatestTask: NonNullable<CoordinatorDependencies['getLatestTask']>;
   tryListMemories: NonNullable<CoordinatorDependencies['tryListMemories']>;
   tryUpsertExplicitMemory: NonNullable<CoordinatorDependencies['tryUpsertExplicitMemory']>;
   deleteMemory: NonNullable<CoordinatorDependencies['deleteMemory']>;
@@ -148,9 +141,7 @@ function resolveDependencies(deps: CoordinatorDependencies): ResolvedDependencie
     createTask: deps.createTask ?? createTask,
     generateQuickReview: deps.generateQuickReview ?? generateQuickEssayReview,
     runNextTaskUnit: deps.runNextTaskUnit ?? runNextTaskUnit,
-    reserveGradingTaskCredit: deps.reserveGradingTaskCredit ?? reserveGradingTaskCredit,
-    syncGradingTaskCredit: deps.syncGradingTaskCredit ?? syncGradingTaskCredit,
-    requireReportAccess: deps.requireReportAccess ?? requireReportAccess,
+    requirePilotReportAccess: deps.requirePilotReportAccess ?? requirePilotReportAccess,
     loadReportFollowupContext: deps.loadReportFollowupContext ?? loadReportFollowupContext,
     listObjects: deps.listObjects ?? ((userId: string) => listChatObjects(getAdmin(), userId)),
     listRevisions: deps.listRevisions ?? ((userId: string, essayId: string) => listRevisionSummaries(getAdmin(), userId, essayId)),
@@ -159,6 +150,35 @@ function resolveDependencies(deps: CoordinatorDependencies): ResolvedDependencie
     listDrafts: deps.listDrafts ?? ((userId: string) => listPrivateDrafts(getAdmin(), userId)),
     listScopeEssays: deps.listScopeEssays
       ?? ((userId: string, request: unknown, now: Date, timeZone: string) => listScopeEssaysFromDb(getAdmin(), userId, resolveAnalysisScope(request, now, timeZone))),
+    // “分析进度”查询：取该用户最近创建的任务，状态与单元数均来自服务端，模型输出无法注入。
+    getLatestTask: deps.getLatestTask ?? (async (userId: string) => {
+      const { data, error } = await getAdmin().from('tasks')
+        .select('id,user_id,kind,status,stage,input,result,idempotency_key,completed_units,total_units,attempt_count,lease_expires_at,error,created_at,updated_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const row = data as Record<string, unknown>;
+      return {
+        id: row.id as string,
+        userId: row.user_id as string,
+        kind: row.kind as Task['kind'],
+        status: row.status as Task['status'],
+        stage: row.stage as string,
+        input: row.input as unknown,
+        result: row.result as Record<string, unknown> | null,
+        idempotencyKey: row.idempotency_key as string,
+        completedUnits: row.completed_units as number,
+        totalUnits: row.total_units as number | null,
+        attemptCount: row.attempt_count as number,
+        leaseExpiresAt: row.lease_expires_at as string | null,
+        error: row.error as string | null,
+        createdAt: row.created_at as string,
+        updatedAt: row.updated_at as string,
+      } as Task;
+    }),
     tryListMemories: deps.tryListMemories ?? tryListMemories,
     tryUpsertExplicitMemory: deps.tryUpsertExplicitMemory ?? tryUpsertExplicitMemory,
     deleteMemory: deps.deleteMemory ?? ((userId, memoryId) => deleteMemory(userId, memoryId)),
@@ -236,7 +256,7 @@ function formatEssayInput(input: unknown): string {
   ].filter(Boolean).join('\n');
 }
 
-// 报告追问上下文：仅在 requireReportAccess 通过后调用；作文与报告内容按不可信数据处理并截断。
+// 报告追问上下文：仅按本人所有权加载；作文与报告内容按不可信数据处理并截断。
 async function loadReportFollowupContext(userId: string, reportId: string): Promise<ReportFollowupContext | null> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('reports')
@@ -255,7 +275,6 @@ async function loadReportFollowupContext(userId: string, reportId: string): Prom
   };
 }
 
-const REPORT_FOLLOWUP_LOCKED_MESSAGE = '这份报告还未解锁报告内追问。购买对应报告或套餐后，可以围绕报告继续提问；免费答疑仍可继续。';
 const REPORT_FOLLOWUP_NOT_FOUND_MESSAGE = '这份报告不存在或无权访问。';
 
 const TASK_LABELS: Record<ChatTaskKind, string> = {
@@ -266,6 +285,7 @@ const TASK_LABELS: Record<ChatTaskKind, string> = {
   revise_essay: '修改/修改轨迹',
   report_history: '历史报告',
   cross_essay_analysis: '跨作文分析',
+  task_progress: '任务进度',
   memory_manage: '记忆管理',
   conversation_manage: '对话/档案管理',
   capability_intro: '能力介绍',
@@ -479,6 +499,9 @@ async function executeDemand(
     case 'cross_essay_analysis':
       state.lastDecision = await runAnalysisScope(input, deps, state, now, slots);
       return state.lastDecision;
+    case 'task_progress':
+      state.lastDecision = await runTaskProgress(input, deps, state, now);
+      return null;
     case 'memory_manage':
       state.lastDecision = await runMemory(input, deps, state, now, slots);
       // 确认类决策阻断流程；记忆结果作为已执行步骤参与有序合并。
@@ -552,8 +575,8 @@ async function runQuestion(
   return qaReply(result, state);
 }
 
-// 报告内追问：服务端重新校验所有权与付费状态后才装配报告上下文；
-// 未解锁或他人报告只返回提示，不泄露任何报告内容。
+// 报告内追问：只按本人所有权装配历史上下文，撤销生成权限不影响追问；
+// 他人报告只返回提示，不泄露任何报告内容。
 async function runReportFollowup(
   input: CoordinatorInput,
   deps: ResolvedDependencies,
@@ -561,15 +584,8 @@ async function runReportFollowup(
   reportId: string,
   question: string,
 ): Promise<ChatDecision> {
-  try {
-    await deps.requireReportAccess(input.userId, reportId);
-  } catch (error) {
-    if (error instanceof ReportAccessError) {
-      return reply(error.code === 'not_found' ? REPORT_FOLLOWUP_NOT_FOUND_MESSAGE : REPORT_FOLLOWUP_LOCKED_MESSAGE, state);
-    }
-    throw error;
-  }
   const reportContext = await deps.loadReportFollowupContext(input.userId, reportId);
+  if (!reportContext) return reply(REPORT_FOLLOWUP_NOT_FOUND_MESSAGE, state);
   const result = await deps.answerQuestion({
     userId: input.userId,
     ...(input.conversationId ? { conversationId: input.conversationId } : {}),
@@ -587,7 +603,6 @@ function qaReply(result: QaResult, state: ExecutionState): ChatDecision {
     structured: {
       qa: {
         kind: result.kind,
-        thinking: result.thinking ?? [],
         claims: result.claims,
       },
     },
@@ -736,7 +751,8 @@ async function runGrading(
     return clarification([message ?? '作文内容不符合批改要求。'], '还需要补齐以下信息：', state);
   }
 
-  // 完整批改只在独立报告页确认后执行；此处不得创建任务或预占权益。
+  // 输入完整后先检查当前试点权限；完整批改仍只在独立报告页确认后执行。
+  await deps.requirePilotReportAccess(input.userId);
   return reply('这需要生成详细报告。评分、段落批注和修改建议会在独立报告中呈现。', state, {
     structured: { reportHandoff: true, reportDraft: build.gradingInput },
   });
@@ -904,6 +920,41 @@ async function runAnalysisScope(
     readingList,
     singleEssay: items.length === 1,
   };
+}
+
+// “分析进度”查询：返回该用户最近任务的状态与已完成/总单元数。
+// 数据全部来自服务端任务表，模型槽位无法注入任何状态或数量。
+async function runTaskProgress(
+  input: CoordinatorInput,
+  deps: ResolvedDependencies,
+  state: ExecutionState,
+  now: Date,
+): Promise<ChatDecision> {
+  const task = await deps.getLatestTask(input.userId);
+  if (!task) {
+    return reply('当前没有任务记录。提交批改或跨作文分析后，可以随时问我“分析进度”。', state);
+  }
+  const kindLabel = task.kind === 'cross_essay_analysis' ? '跨作文分析' : '作文批改';
+  state.context.currentObject = { type: 'task', id: task.id, title: kindLabel, at: now.toISOString() };
+  const units = typeof task.totalUnits === 'number' && task.totalUnits > 0
+    ? `，已完成 ${task.completedUnits}/${task.totalUnits} 个处理步骤` : '';
+  let detail: string;
+  switch (task.status) {
+    case 'complete':
+      detail = task.kind === 'grading' && typeof task.result?.totalScore === 'number'
+        ? `已完成，总分 ${task.result.totalScore}${typeof task.result.maxScore === 'number' ? `/${task.result.maxScore}` : ''}`
+        : '已完成';
+      break;
+    case 'failed':
+      detail = '已失败，你的原文与已保存内容不受影响，可以安全重试';
+      break;
+    case 'cancelled':
+      detail = '已取消，已生成的内容已保留';
+      break;
+    default:
+      detail = `${task.status === 'pending' ? '等待执行' : '进行中'}${units}，当前阶段：${taskStageLabel(task.stage)}`;
+  }
+  return reply(`最近任务：${kindLabel} — ${detail}。`, state);
 }
 
 async function executeScopeConfirmation(

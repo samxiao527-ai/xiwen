@@ -1,0 +1,232 @@
+/* Composer — a light, airy dialogue box.
+   Slim surface, generous internal whitespace, restrained shadows. */
+
+.chat-composer {
+  position: relative;
+  gap: 6px;
+  padding: 14px 16px 10px;
+  border: 1px solid #e8e7e3;
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 2%), 0 6px 24px rgb(15 23 42 / 4%);
+  transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.chat-composer:focus-within {
+  border-color: #d9d7d2;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(15 23 42 / 4%), 0 8px 28px rgb(15 23 42 / 6%);
+}
+
+.chat-composer > textarea {
+  display: block;
+  flex: none;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  max-block-size: 200px;
+  padding: 2px 2px 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: none;
+  box-shadow: none;
+}
+
+.chat-composer > textarea:focus {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.chat-composer > textarea::placeholder {
+  color: #a3a19b;
+  opacity: 1;
+}
+
+/* The new-conversation state gets a slightly taller writing surface. */
+.chat-main:has(.chat-empty) .chat-composer > textarea {
+  min-block-size: 56px;
+}
+
+.chat-composer .composer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.chat-composer .composer-attach-wrap {
+  flex: none;
+}
+
+.chat-composer .composer-attach {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
+  padding: 0;
+  border: 1px solid #e8e7e3;
+  border-radius: 50%;
+  background: transparent;
+  color: #6b6963;
+  font-weight: 400;
+}
+
+.chat-composer .composer-attach:hover:not(:disabled),
+.chat-composer .composer-attach[aria-expanded="true"] {
+  border-color: #dcdad5;
+  background: #f4f3f0;
+  color: var(--color-text);
+}
+
+.chat-composer .composer-attach:disabled {
+  opacity: 0.42;
+}
+
+.chat-composer .composer-row-spacer {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.chat-composer .composer-tooltip-trigger {
+  inline-size: 34px;
+  block-size: 34px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
+  border: 0;
+  border-radius: 50%;
+  color: #a3a19b;
+}
+
+.chat-composer .composer-tooltip-trigger:hover,
+.chat-composer .composer-tooltip-trigger:focus-visible {
+  background: #f4f3f0;
+  color: #54524d;
+}
+
+.chat-composer .composer-tooltip {
+  border-color: #e4e2dd;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #4a4843;
+  box-shadow: 0 4px 16px rgb(15 23 42 / 8%);
+}
+
+.chat-composer .composer-row .composer-send,
+.chat-composer .composer-row .composer-stop {
+  flex-shrink: 0;
+  inline-size: 36px;
+  block-size: 36px;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #5b7cfa;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.chat-composer .composer-row .composer-send:hover:not(:disabled),
+.chat-composer .composer-row .composer-stop:hover {
+  background: #4b6cea;
+}
+
+.chat-composer .composer-row .composer-send:disabled {
+  background: #ecebe8;
+  color: #9a9894;
+}
+
+.chat-composer .composer-row .composer-send.is-pressed {
+  transform: scale(0.94);
+}
+
+.chat-composer .context-badge {
+  padding: 4px 10px;
+  border: 1px solid rgb(79 70 229 / 12%);
+  border-radius: 999px;
+  background: rgb(79 70 229 / 4%);
+  color: var(--primary-deep);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chat-composer .composer-hint {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.chat-composer .composer-attach-popover {
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgb(15 23 42 / 10%);
+}
+
+.chat-composer .attachment-list {
+  gap: 6px;
+}
+
+@media (max-width: 700px) {
+  .chat-composer {
+    padding: 12px 12px 8px;
+    border-radius: 18px;
+  }
+
+  .chat-composer > textarea {
+    min-block-size: 42px;
+    padding: 2px 2px 0;
+  }
+
+  .chat-main:has(.chat-empty) .chat-composer > textarea {
+    min-block-size: 52px;
+  }
+
+  .chat-composer .composer-attach,
+  .chat-composer .composer-tooltip-trigger {
+    inline-size: 40px;
+    block-size: 40px;
+    min-inline-size: 40px;
+    min-block-size: 40px;
+  }
+
+  .chat-composer .composer-row .composer-send,
+  .chat-composer .composer-row .composer-stop {
+    inline-size: 40px;
+    block-size: 40px;
+    min-inline-size: 40px;
+    min-block-size: 40px;
+  }
+}
+
+@media (pointer: coarse) {
+  .chat-composer .composer-attach,
+  .chat-composer .composer-tooltip-trigger,
+  .chat-composer .composer-row .composer-send,
+  .chat-composer .composer-row .composer-stop {
+    inline-size: 44px;
+    block-size: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-composer,
+  .chat-composer .composer-attach,
+  .chat-composer .composer-tooltip-trigger,
+  .chat-composer .composer-row .composer-send,
+  .chat-composer .composer-row .composer-stop {
+    transition: none;
+  }
+
+  .chat-composer .composer-row .composer-send.is-pressed {
+    transform: none;
+  }
+}

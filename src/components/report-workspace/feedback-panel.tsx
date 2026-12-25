@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Citation } from '@/lib/knowledge/types';
 import type { GradingReport } from '@/lib/grading/schema';
 import { criterionTitles } from '@/lib/grading/criteria';
@@ -23,18 +23,19 @@ function anchorParagraph(anchor: ReportAnchor, target: LocateTarget): number | n
     ?? (target === 'essay' && anchor.kind === 'suggestion' ? anchor.suggestion.paragraph : null);
 }
 
-function LocateButton({ anchor, target, paper1, selected, onActivate }: {
+function LocateButton({ anchor, target, selected, onActivate }: {
   anchor: ReportAnchor;
   target: LocateTarget;
-  paper1: boolean;
   selected: boolean;
   onActivate: (anchor: ReportAnchor, target: LocateTarget) => void;
 }) {
   const subject = anchor.kind === 'evidence'
-    ? `标准 ${anchor.criterion.criterion}`
-    : `修改建议 ${anchor.displayIndex + 1}`;
+    ? `批注 ${anchor.displayIndex + 1}`
+    : `建议 ${anchor.displayIndex + 1}`;
   const paragraph = anchorParagraph(anchor, target);
-  const action = target === 'source' ? '定位原文' : paper1 ? '定位学生稿' : '定位原文';
+  // G7：按钮文案按答题对象命名，与实际目标面板一致——
+  // source 目标是被分析原文面板，essay 目标始终是学生稿面板（Paper 2 也只有学生稿）。
+  const action = target === 'source' ? '定位原文' : '定位学生稿';
   return (
     <button
       type="button"
@@ -71,7 +72,6 @@ function EvidenceBlock({ anchor, target, paper1, inputUnavailable, selected, sel
         <LocateButton
           anchor={anchor}
           target={target}
-          paper1={paper1}
           selected={selected && selectedDestination === target}
           onActivate={onActivate}
         />
@@ -104,7 +104,7 @@ function EvidenceCard({ anchor, selected, selectedDestination, paper1, sourceUna
     >
       <div className="report-workspace__card-heading">
         <div>
-          <p className="report-workspace__card-kicker">标准 {criterion.criterion} · 学生稿第 {criterion.essayEvidence.paragraph} 段</p>
+          <p className="report-workspace__card-kicker">批注 {anchor.displayIndex + 1} · 学生稿第 {criterion.essayEvidence.paragraph} 段</p>
           <h3>{criterionTitles[criterion.criterion]}</h3>
         </div>
         <strong>{criterion.score} / {criterion.maxScore}</strong>
@@ -115,7 +115,7 @@ function EvidenceCard({ anchor, selected, selectedDestination, paper1, sourceUna
       ) : null}
       <EvidenceBlock anchor={anchor} target="essay" paper1={paper1} inputUnavailable={essayUnavailable} selected={selected} selectedDestination={selectedDestination} onActivate={onActivate} />
       <p>{criterion.reason}</p>
-      {criterion.strengths.length ? <p className="report-workspace__strength"><strong>亮点：</strong>{criterion.strengths.join('；')}</p> : null}
+      {criterion.strengths.length ? <p className="report-workspace__strength">亮点：{criterion.strengths.join('；')}</p> : null}
       <div className="citation-links">
         {criterion.citations.map((item) => (
           <button type="button" key={item.chunkId} onClick={() => onCitation(item)}>{citationLabel(item)}</button>
@@ -160,15 +160,20 @@ function SuggestionCard({ anchor, selected, selectedDestination, paper1, sourceU
             <summary>查看学生稿第 {suggestion.paragraph} 段</summary>
             <p>{anchor.paragraph.text}</p>
           </details>
-        ) : <p className="report-workspace__suggestion-source"><strong>对应学生稿：</strong>{anchor.paragraph.text}</p>
+        ) : <p className="report-workspace__suggestion-source">对应学生稿：{anchor.paragraph.text}</p>
       ) : <p className="report-workspace__unavailable">对应段落学生稿暂不可用。</p>}
-      <p className="report-workspace__action"><strong>具体改法：</strong>{suggestion.action}</p>
+      <p className="report-workspace__action">具体改法：{suggestion.action}</p>
     </article>
   );
 }
 
-function Overview({ report, model }: { report: GradingReport; model: WorkspaceResponse }) {
+function Overview({ report, model, onTabChange }: {
+  report: GradingReport;
+  model: WorkspaceResponse;
+  onTabChange: (tab: FeedbackTab) => void;
+}) {
   const multipleResponses = report.responses.length > 1;
+  const nextSuggestion = model.suggestions[0];
   return (
     <div className="report-workspace__overview">
       <section className="report-workspace__score-section" aria-labelledby="workspace-total-score">
@@ -178,7 +183,7 @@ function Overview({ report, model }: { report: GradingReport; model: WorkspaceRe
         <ol className="report-workspace__criteria-summary">
           {model.response.criteria.map((criterion) => (
             <li key={criterion.criterion}>
-              <span><strong>标准 {criterion.criterion}</strong> · {criterionTitles[criterion.criterion]}</span>
+              <span>{criterionTitles[criterion.criterion]}</span>
               <strong>{criterion.score} / {criterion.maxScore}</strong>
             </li>
           ))}
@@ -187,20 +192,22 @@ function Overview({ report, model }: { report: GradingReport; model: WorkspaceRe
       <section className="report-workspace__coach" aria-labelledby="workspace-coach-heading">
         <h3 id="workspace-coach-heading">教练先说问题</h3>
         <p>{model.suggestions[0]?.suggestion.problem ?? '当前应答没有需要优先指出的结构性问题。'}</p>
-        <p><strong>下次注意：</strong>{report.nextTime}</p>
+        <p>下次注意：{report.nextTime}</p>
       </section>
-      <section className="report-workspace__priority" aria-labelledby="workspace-priority-heading">
-        <h3 id="workspace-priority-heading">优先修改建议</h3>
+      <section className="report-workspace__priority" aria-labelledby="workspace-next-heading">
+        <h3 id="workspace-next-heading">下一步</h3>
         {model.suggestions.length ? (
-          <ol>
-            {model.suggestions.map((anchor) => (
-              <li key={anchor.id}>
-                <strong>{multipleResponses ? `应答 ${anchor.suggestion.responseIndex + 1} · ` : ''}第 {anchor.suggestion.paragraph} 段</strong>
-                <p>{anchor.suggestion.problem}</p>
-                <p>{anchor.suggestion.action}</p>
-              </li>
-            ))}
-          </ol>
+          <>
+            <p>
+              {multipleResponses ? `应答 ${nextSuggestion.suggestion.responseIndex + 1} · ` : ''}
+              优先修改学生稿第 {nextSuggestion.suggestion.paragraph} 段；共 {model.suggestions.length} 条建议（问题与具体改法）在「修改建议」页签。
+            </p>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => onTabChange('suggestions')}
+            >查看修改建议</button>
+          </>
         ) : <p className="report-workspace__empty-copy">当前应答暂无修改建议。</p>}
       </section>
     </div>
@@ -230,6 +237,21 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, sele
 
   const [page, setPage] = useState<{ annotations: number; suggestions: number }>({ annotations: 0, suggestions: 0 });
   const [previousAnchorId, setPreviousAnchorId] = useState<string | null>(null);
+  const pendingFocusAnchorId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingFocusAnchorId.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      const anchorId = pendingFocusAnchorId.current;
+      pendingFocusAnchorId.current = null;
+      if (!anchorId) return;
+      const card = document.querySelector<HTMLElement>(`[data-feedback-anchor="${anchorId}"]`);
+      if (!card) return;
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [page]);
 
   // 仅在选中锚点变化时调整分页，让目标卡片在父级聚焦前完成渲染。
   if (activeTab !== 'overview' && previousAnchorId !== selectedAnchorId) {
@@ -242,11 +264,11 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, sele
   }
 
   function changePage(tab: 'annotations' | 'suggestions', delta: number) {
-    setPage((prev) => {
-      const list = tab === 'annotations' ? model.evidence : model.suggestions;
-      const next = Math.max(0, Math.min(list.length - 1, prev[tab] + delta));
-      return { ...prev, [tab]: next };
-    });
+    const list = tab === 'annotations' ? model.evidence : model.suggestions;
+    const next = Math.max(0, Math.min(list.length - 1, page[tab] + delta));
+    if (next === page[tab]) return;
+    pendingFocusAnchorId.current = list[next].id;
+    setPage({ ...page, [tab]: next });
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -266,11 +288,10 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, sele
   return (
     <aside className="report-workspace__feedback-panel" data-mobile-panel="feedback" aria-labelledby="feedback-panel-heading">
       <header className="report-workspace__panel-header">
-        <div>
-          <p className="eyebrow">评分与修改</p>
-          <h2 id="feedback-panel-heading">批改反馈</h2>
-        </div>
-        {report.responses.length > 1 ? <span>应答 {model.response.responseIndex + 1}</span> : null}
+        <h2 id="feedback-panel-heading">批改反馈</h2>
+        <span className="report-workspace__panel-score">
+          {report.level} · {report.responses.length > 1 ? `应答 ${model.response.responseIndex + 1} · ` : ''}{model.response.score} / {model.response.maxScore}
+        </span>
       </header>
       <div className="report-workspace__tabs" role="tablist" aria-label="批改反馈">
         {tabs.map((tab, index) => (
@@ -295,7 +316,7 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, sele
           aria-labelledby={`report-tab-${activeTab}`}
           tabIndex={0}
         >
-          {activeTab === 'overview' ? <Overview report={report} model={model} /> : null}
+          {activeTab === 'overview' ? <Overview report={report} model={model} onTabChange={onTabChange} /> : null}
           {activeTab === 'annotations' ? (
             <div className="report-workspace__card-stage">
               {model.evidence.length ? (
@@ -317,7 +338,7 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, sele
                       onClick={() => changePage('annotations', -1)}
                       disabled={page.annotations === 0}
                     >上一条</button>
-                    <span className="report-workspace__pagination-count">{page.annotations + 1} / {model.evidence.length}</span>
+                    <span className="report-workspace__pagination-count" aria-live="polite" aria-atomic="true">{page.annotations + 1} / {model.evidence.length}</span>
                     <button
                       type="button"
                       className="report-workspace__pagination-button"
@@ -350,7 +371,7 @@ export function FeedbackPanel({ report, model, activeTab, selectedAnchorId, sele
                       onClick={() => changePage('suggestions', -1)}
                       disabled={page.suggestions === 0}
                     >上一条</button>
-                    <span className="report-workspace__pagination-count">{page.suggestions + 1} / {model.suggestions.length}</span>
+                    <span className="report-workspace__pagination-count" aria-live="polite" aria-atomic="true">{page.suggestions + 1} / {model.suggestions.length}</span>
                     <button
                       type="button"
                       className="report-workspace__pagination-button"
