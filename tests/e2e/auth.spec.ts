@@ -104,6 +104,10 @@ test('既有用户看到新版本同意条且无退款入口，重新同意后�
     await expect(gate.getByRole('link', { name: '隐私政策' })).toHaveAttribute('href', '/privacy');
     await expect(gate.getByRole('link', { name: '退款规则' })).toHaveCount(0);
     await expect(gate.locator('a[href="/refunds"]')).toHaveCount(0);
+    // 提示条位于主内容区顶部，不再挤在顶部导航与工作区之间；折叠按钮留在侧边栏头部。
+    await expect(page.locator('.chat-main > .consent-gate')).toBeVisible();
+    await expect(page.locator('.chat-body > .conversation-sidebar .chat-sidebar-topbar button')).toBeVisible();
+    await expect(gate.getByRole('button', { name: '关闭条款更新提示' })).toBeVisible();
     await gate.getByRole('button', { name: '我已阅读并同意' }).click();
     await expect(gate).toBeHidden();
 

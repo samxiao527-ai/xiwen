@@ -26,7 +26,7 @@ test.describe('对话历史与工作区布局', () => {
     await expect(page.getByText('旧的问题')).toBeVisible();
     await expect(page.locator('.chat-messages').getByText('旧的回答')).toBeVisible();
     // 已有对话时不再显示首屏空态文案。
-    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '今天想分析什么' })).toHaveCount(0);
   });
 
   test('/ask 进入统一聊天并保留旧消息，新消息续写同一对话', async ({ page }) => {
@@ -222,7 +222,7 @@ test.describe('对话历史与工作区布局', () => {
 
     await page.getByRole('button', { name: '开始新对话' }).click();
     await expect(page.locator('.chat-messages').getByText('旧消息内容')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么' })).toBeVisible();
   });
 
   test('/chat?revise= 从旧报告入口带回修改稿：预填正文并轻量标识当前作文', async ({ page }) => {
@@ -393,13 +393,13 @@ test.describe('对话历史与工作区布局', () => {
 
     // 响应在途时开始新对话。
     await page.getByRole('button', { name: '开始新对话' }).click();
-    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么' })).toBeVisible();
 
     releaseFirst!();
     await page.waitForTimeout(200);
     // 甲的迟到响应不得落到新对话。
     await expect(page.getByText('甲的迟到回答二')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么' })).toBeVisible();
 
     // 新对话的提交不应被拉回原会话（不带 conversationId）。
     await input.fill('全新的问题');

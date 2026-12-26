@@ -1,6 +1,5 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { ConsentGate } from '@/components/consent-gate';
 import { ChatWorkspace } from '@/components/chat/chat-workspace';
 import type { ChatMessage } from '@/components/chat/message-list';
 import type { ConversationSummary } from '@/components/chat/conversation-sidebar';
@@ -38,7 +37,6 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
 
   return (
     <main className="chat-shell" id="content" tabIndex={-1}>
-      <ConsentGate />
       <ChatWorkspace
         key={conversationId ?? 'new'}
         currentUserId={user.id}

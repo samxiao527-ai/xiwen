@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { FileText, PanelLeftClose, PanelLeftOpen, Plus, X } from 'lucide-react';
 import type { ReportSummary } from '@/lib/grading/report-list';
-import { useProductHistory } from './product-history';
+import { MobileHistoryRail, useProductHistory } from './product-history';
 
 const statusLabels: Record<ReportSummary['status'], string> = {
   complete: '已完成',
@@ -89,21 +89,34 @@ export function ReportHistory({ reports, activeId }: { reports: ReportSummary[];
           )}
         </aside>
       ) : (
-        <dialog
-          ref={dialogRef}
-          className="conversation-drawer report-history-drawer"
-          id="report-history-drawer"
-          aria-label="历史报告"
-          onClose={() => setOpen(false)}
-          onCancel={(event) => { event.preventDefault(); setOpen(false); }}
-        >
-          <div className="drawer-head">
-            <h2>历史报告</h2>
-            <button type="button" className="drawer-close" onClick={() => setOpen(false)} autoFocus aria-label="关闭历史报告"><X size={19} aria-hidden="true" /><span>关闭</span></button>
-          </div>
-          <Link className="button button-secondary report-history-new" href="/reports/new" onClick={() => setOpen(false)}><Plus size={16} aria-hidden="true" />新建详细报告</Link>
-          <ReportList reports={reports} activeId={activeId} onOpen={() => setOpen(false)} />
-        </dialog>
+        <>
+          <MobileHistoryRail controls="report-history-drawer" open={open}>
+            <Link
+              className="chat-sidebar-icon-button chat-sidebar-rail-button"
+              href="/reports/new"
+              aria-label="新建详细报告"
+              title="新建详细报告"
+              onClick={() => setOpen(false)}
+            >
+              <Plus size={18} aria-hidden="true" />
+            </Link>
+          </MobileHistoryRail>
+          <dialog
+            ref={dialogRef}
+            className="conversation-drawer report-history-drawer"
+            id="report-history-drawer"
+            aria-label="历史报告"
+            onClose={() => setOpen(false)}
+            onCancel={(event) => { event.preventDefault(); setOpen(false); }}
+          >
+            <div className="drawer-head">
+              <h2>历史报告</h2>
+              <button type="button" className="drawer-close" onClick={() => setOpen(false)} autoFocus aria-label="关闭历史报告"><X size={19} aria-hidden="true" /><span>关闭</span></button>
+            </div>
+            <Link className="button button-secondary report-history-new" href="/reports/new" onClick={() => setOpen(false)}><Plus size={16} aria-hidden="true" />新建详细报告</Link>
+            <ReportList reports={reports} activeId={activeId} onOpen={() => setOpen(false)} />
+          </dialog>
+        </>
       )}
     </>
   );

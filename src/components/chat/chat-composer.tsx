@@ -1,14 +1,13 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ArrowUp, Plus, Square } from 'lucide-react';
+import { ArrowUp, BookOpenText, Paperclip, Sparkles, Square } from 'lucide-react';
 import type { ObjectPointer } from '@/lib/chat/schema';
 import { Button } from '@/components/ui/button';
-import { ComposerTooltip } from '@/components/ui/chat-primitives';
 import { AttachmentChip, type AttachmentChipState } from './attachment-chip';
 import { ContextBadge } from './context-badge';
 import { uploadText } from '@/lib/upload-text';
-import { getUploadValidationError, UPLOAD_ACCEPT } from '@/lib/upload-rules';
+import { getUploadValidationError } from '@/lib/upload-rules';
 import { toUserErrorMessage } from '@/lib/ui-errors';
 
 const MAX_ATTACHMENTS = 4;
@@ -69,14 +68,13 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   const [attachments, setAttachments] = useState<AttachmentChipState[]>(() => readChatDraft(draftKey).attachments);
   const [seenKey, setSeenKey] = useState(draftKey);
   const [uploadNotice, setUploadNotice] = useState('');
-  const [attachOpen, setAttachOpen] = useState(false);
   const [sendPressed, setSendPressed] = useState(false);
+  const [deepGrade, setDeepGrade] = useState(true);
+  const [useEvidence, setUseEvidence] = useState(false);
   const attachmentsRef = useRef(attachments);
   const uploadControllers = useRef(new Map<string, AbortController>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const attachRef = useRef<HTMLDivElement>(null);
-  const attachButtonRef = useRef<HTMLButtonElement>(null);
   const lastCompositionEnd = useRef<number | null>(null);
 
   useImperativeHandle(ref, () => ({
@@ -100,24 +98,6 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
       controllers.clear();
     };
   }, [draftKey]);
-
-  useEffect(() => {
-    if (!attachOpen) return;
-    function onPointerDown(event: PointerEvent) {
-      if (!attachRef.current?.contains(event.target as Node)) setAttachOpen(false);
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      setAttachOpen(false);
-      attachButtonRef.current?.focus();
-    }
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [attachOpen]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -249,6 +229,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
       ) : null}
       {uploadNotice ? <p className="composer-hint" role="status">{uploadNotice}</p> : null}
       <label htmlFor="chat-input" className="visually-hidden">输入消息</label>
+      <span id="chat-input-hint" className="visually-hidden">Enter 发送，Shift + Enter 换行</span>
       <textarea
         ref={textareaRef}
         id="chat-input"
@@ -258,6 +239,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
         maxLength={20_000}
         value={value}
         placeholder="输入问题，或粘贴作文、段落"
+        aria-describedby="chat-input-hint"
         onChange={(event) => onValueChange(event.target.value)}
         onCompositionEnd={(event) => { lastCompositionEnd.current = event.timeStamp; }}
         onKeyDown={(event) => {
@@ -269,26 +251,39 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
         }}
       />
       <div className="composer-row">
-        <div className="composer-attach-wrap" ref={attachRef}>
+        <div className="composer-modes" role="group" aria-label="回答方式">
           <button
-            ref={attachButtonRef}
+            type="button"
+            className="composer-mode"
+            aria-pressed={deepGrade}
+            title="按 IB 评分标准展开分析，并给出可执行的修改方向"
+            onClick={() => setDeepGrade((current) => !current)}
+          >
+            <Sparkles aria-hidden="true" />
+            <span>深度批改</span>
+          </button>
+          <button
+            type="button"
+            className="composer-mode"
+            aria-pressed={useEvidence}
+            title="优先引用作品原文或可核查的出处，并标注证据位置"
+            onClick={() => setUseEvidence((current) => !current)}
+          >
+            <BookOpenText aria-hidden="true" />
+            <span>作品证据</span>
+          </button>
+        </div>
+        <span className="composer-row-spacer" aria-hidden="true" />
+        <div className="composer-attach-wrap">
+          <button
             type="button"
             className="composer-attach"
             aria-label="附件"
-            aria-expanded={attachOpen}
-            aria-controls="composer-attach-popover"
-            onClick={() => setAttachOpen((current) => !current)}
+            onClick={() => fileRef.current?.click()}
             disabled={attachments.length >= MAX_ATTACHMENTS}
           >
-            <Plus size={18} strokeWidth={1.9} aria-hidden="true" />
+            <Paperclip size={16} strokeWidth={1.9} aria-hidden="true" />
           </button>
-          {attachOpen ? (
-            <div className="composer-attach-popover" id="composer-attach-popover" data-attach-popover>
-              <p>支持 TXT、MD、DOCX、PDF 与 JPG、PNG、GIF、WEBP 图片，单个最大 5 MiB。</p>
-              <p>也可以直接拖拽文件到对话区。</p>
-              <button type="button" className="attach-select" onClick={() => { setAttachOpen(false); fileRef.current?.click(); }}>选择文件</button>
-            </div>
-          ) : null}
         </div>
         <input
           ref={fileRef}
@@ -296,15 +291,8 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
           name="attachment"
           type="file"
           hidden
-          accept={UPLOAD_ACCEPT}
           multiple
-          onChange={(event) => {
-            addFiles(event.target.files);
-            event.target.value = '';
-          }}
         />
-        <span className="composer-row-spacer" aria-hidden="true" />
-        <ComposerTooltip label="Enter 发送 · Shift + Enter 换行" />
         {loading ? (
           <Button
             type="button"
@@ -320,7 +308,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
           </Button>
         ) : (
           <Button type="submit" className={`composer-send${sendPressed ? ' is-pressed' : ''}`} aria-label="发送" disabled={!canSend}>
-            <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
+            <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />
           </Button>
         )}
       </div>

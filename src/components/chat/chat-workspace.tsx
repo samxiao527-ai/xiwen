@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { SquarePen } from 'lucide-react';
 import type { ChatComposerRef } from './chat-composer';
 import type { Citation } from '@/lib/knowledge/types';
 import type { ChatContext } from '@/lib/chat/schema';
@@ -12,8 +13,9 @@ import { reduceChatStages, type ChatPendingStage } from './pending-stages';
 import { CHAT_NDJSON_MEDIA_TYPE, readChatEventStream, type ChatStreamEvent } from '@/lib/chat/events';
 import { ConversationDrawer, ConversationSidebar, type ConversationSummary } from './conversation-sidebar';
 import { toUserErrorMessage } from '@/lib/ui-errors';
-import { useProductHistory } from '@/components/product-history';
+import { MobileHistoryRail, useProductHistory } from '@/components/product-history';
 import { normalizeStructuredContent } from '@/lib/chat/structured-content';
+import { ConsentGate } from '@/components/consent-gate';
 
 const EMPTY_CONTEXT: ChatContext = { currentObject: null, pendingConfirmation: null, pendingScope: null };
 
@@ -489,11 +491,25 @@ export function ChatWorkspace({
   return (
     <div className="chat-app">
       <div className="chat-body">
+        {isMobile ? (
+          <MobileHistoryRail controls="conversation-drawer" open={historyOpen}>
+            <button
+              type="button"
+              className="chat-sidebar-icon-button chat-sidebar-rail-button"
+              aria-label="开始新对话"
+              title="新建会话"
+              onClick={() => startNewConversation()}
+            >
+              <SquarePen size={18} aria-hidden="true" />
+            </button>
+          </MobileHistoryRail>
+        ) : null}
         <section
           ref={chatMainRef}
           className={`chat-main${dragActive ? ' drag-active' : ''}`}
           aria-label="对话工作区"
         >
+          <ConsentGate />
           {notice ? <p className="workspace-notice" role="status">{notice}</p> : null}
           {dragActive ? (
             <div className="composer-drop-overlay chat-main-drop-overlay">

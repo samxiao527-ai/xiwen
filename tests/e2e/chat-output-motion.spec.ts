@@ -132,8 +132,8 @@ test.describe('聊天输出动效', () => {
     await page.goto('/chat');
     const input = page.getByLabel('输入消息');
     await input.focus();
-    await expect(page.locator('.chat-composer')).toHaveCSS('box-shadow', 'rgba(15, 23, 42, 0.04) 0px 0px 0px 3px, rgba(15, 23, 42, 0.06) 0px 8px 28px 0px');
-    await expect(page.locator('.chat-composer')).toHaveCSS('border-color', 'rgb(217, 215, 210)');
+    await expect(page.locator('.chat-composer')).toHaveCSS('box-shadow', 'rgba(99, 102, 241, 0.07) 0px 0px 0px 4px, rgba(15, 23, 42, 0.08) 0px 10px 30px 0px');
+    await expect(page.locator('.chat-composer')).toHaveCSS('border-color', 'rgb(203, 213, 225)');
     await expect(input).toHaveCSS('outline-style', 'none');
     await input.fill('测试正常输出动效');
     await page.getByRole('button', { name: '发送' }).click();
