@@ -9,9 +9,6 @@ export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number];
 export const MEMORY_STATUSES = ['active', 'invalid'] as const;
 export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
 
-export const MEMORY_CLEAR_SCOPES = ['all', 'explicit', 'analytic'] as const;
-export type MemoryClearScope = (typeof MEMORY_CLEAR_SCOPES)[number];
-
 export const MAX_MEMORY_CONTENT_LENGTH = 2_000;
 
 // 兼容客户端 ISO 字符串与数据库返回的微秒精度 timestamptz（如 2026-11-16T23:46:57.319702+00:00）。
@@ -91,12 +88,6 @@ export const updateMemorySchema = z.object({
 }).superRefine(assertValidRange);
 export type UpdateMemoryInput = z.infer<typeof updateMemorySchema>;
 
-export const clearMemoriesSchema = z.object({
-  scope: z.enum(MEMORY_CLEAR_SCOPES, { error: '清除记忆必须显式指定范围' }),
-  confirm: z.literal(true, { error: '全部清除必须显式确认' }),
-});
-export type ClearMemoriesInput = z.infer<typeof clearMemoriesSchema>;
-
 export function parseExplicitMemoryInput(raw: unknown): ExplicitMemoryInput {
   return explicitMemoryInputSchema.parse(raw);
 }
@@ -107,8 +98,4 @@ export function parseAnalyticMemoryInput(raw: unknown): AnalyticMemoryInput {
 
 export function parseUpdateMemoryInput(raw: unknown): UpdateMemoryInput {
   return updateMemorySchema.parse(raw);
-}
-
-export function parseClearMemoriesInput(raw: unknown): ClearMemoriesInput {
-  return clearMemoriesSchema.parse(raw);
 }

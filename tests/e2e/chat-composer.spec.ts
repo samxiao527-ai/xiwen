@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createStudent, deleteStudent, login } from './helpers';
 
 const EMPTY_CONTEXT = { currentObject: null, pendingConfirmation: null, pendingScope: null };
+const PARAGRAPH_PROMPT = '请对照评分标准逐句分析我接下来粘贴的段落。';
 
 function chatResponse(message: string, extra: Record<string, unknown> = {}) {
   return {
@@ -27,17 +28,17 @@ test.describe('聊天输入区', () => {
     await deleteStudent(student.id);
   });
 
-  test('首屏文案、真实示例与三个基础操作', async ({ page }) => {
+  test('首屏文案、真实示例与输入区操作', async ({ page }) => {
     await page.goto('/chat');
 
-    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
-    await expect(page.getByText('粘贴作文、上传文件，或直接提问。反馈会关联评分标准与原文证据。')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么' })).toBeVisible();
+    await expect(page.getByText('粘贴作文、上传文件，或直接提问。反馈会关联评分标准与原文证据。')).toHaveCount(0);
     await expect(page.getByText('你可以这样开始')).toBeVisible();
     for (const example of ['生成一份 Paper 1 详细报告', '对照标准分析这个段落', '比较多篇作文的共性问题', '结合作品证据回答一个问题']) {
       await expect(page.getByRole('button', { name: example })).toBeVisible();
     }
     await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
+    await expect(page.getByLabel('输入消息')).toHaveValue(PARAGRAPH_PROMPT);
     await expect(page.getByRole('button', { name: '发送' })).toBeEnabled();
     await expect(page.locator('.matrix-interactive')).toHaveCount(0);
     await expect(page.locator('.chat-empty__examples')).toBeVisible();
@@ -46,12 +47,18 @@ test.describe('聊天输入区', () => {
     await expect(page.getByRole('button', { name: '附件' })).toBeVisible();
     await expect(page.getByLabel('输入消息')).toBeVisible();
     await expect(page.getByRole('button', { name: '发送' })).toBeVisible();
-    // 输入区只有附件、快捷键提示与发送按钮，没有固定模式按钮。
-    expect(await page.locator('.chat-composer').getByRole('button').count()).toBe(3);
+    const deepGrade = page.getByRole('button', { name: '深度批改', exact: true });
+    const useEvidence = page.getByRole('button', { name: '作品证据', exact: true });
+    await expect(deepGrade).toHaveAttribute('aria-pressed', 'true');
+    await expect(useEvidence).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: '快捷键说明' })).toHaveCount(0);
+    await expect(page.locator('#chat-input-hint')).toHaveText('Enter 发送，Shift + Enter 换行');
+    // 两个模式开关 + 附件 + 发送，输入区不再有额外的快捷键按钮。
+    expect(await page.locator('.chat-composer').getByRole('button').count()).toBe(4);
 
     // 点击示例只填入输入框，不直接发送。
     await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
+    await expect(page.getByLabel('输入消息')).toHaveValue(PARAGRAPH_PROMPT);
   });
 
   test('刷新后恢复草稿并可发送', async ({ page }) => {
@@ -188,6 +195,43 @@ test.describe('聊天输入区', () => {
     await expect(page.getByRole('button', { name: '发送' })).toBeEnabled();
   });
 
+  test('等待回复期间输入框立即清空，发送失败时恢复原文', async ({ page }) => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let requests = 0;
+    await page.route('**/api/chat', async (route) => {
+      requests += 1;
+      if (requests === 1) {
+        await firstGate;
+        return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: '暂时无法回复，请稍后重试。你的输入已保留。' }) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(chatResponse('收到。')) });
+    });
+    await page.goto('/chat');
+
+    const input = page.getByLabel('输入消息');
+    const sent = 'paper1 应该用什么结构写';
+    await input.fill(sent);
+    await input.press('Enter');
+    await expect.poll(() => requests).toBe(1);
+
+    // 回复尚未返回：用户气泡与等待状态已出现，但输入框不得继续保留已发送原文。
+    await expect(page.locator('.message-user')).toContainText(sent);
+    await expect(page.getByText('正在等待回复')).toBeVisible();
+    await expect(input).toHaveValue('');
+
+    // 发送失败：撤回乐观消息，并把原文恢复到输入框，便于原样重发。
+    releaseFirst();
+    await expect(page.locator('.message-scroll').getByRole('alert')).toContainText('操作未能完成，请稍后重试；你的数据未受影响。');
+    await expect(page.locator('.message-user')).toHaveCount(0);
+    await expect(input).toHaveValue(sent);
+
+    await input.press('Enter');
+    await expect(page.getByText('收到。')).toBeVisible();
+    await expect(input).toHaveValue('');
+    expect(requests).toBe(2);
+  });
+
   test('网络失败保留输入，恢复后可原样重发', async ({ page }) => {
     let fail = true;
     let requests = 0;
@@ -292,7 +336,7 @@ test.describe('聊天输入区', () => {
     });
     await page.goto('/chat');
     await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
+    await expect(page.getByLabel('输入消息')).toHaveValue(PARAGRAPH_PROMPT);
 
     const fileInput = page.locator('#chat-attachment');
     await fileInput.setInputFiles({ name: 'essay.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
@@ -312,7 +356,7 @@ test.describe('聊天输入区', () => {
     });
     await page.goto('/chat');
     await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
+    await expect(page.getByLabel('输入消息')).toHaveValue(PARAGRAPH_PROMPT);
     await page.getByLabel('输入消息').fill('');
 
     await page.locator('#chat-attachment').setInputFiles({ name: 'essay.txt', mimeType: 'text/plain', buffer: Buffer.from('作文正文') });
@@ -329,7 +373,7 @@ test.describe('聊天输入区', () => {
     });
     await page.goto('/chat');
     await page.getByRole('button', { name: '对照标准分析这个段落' }).click();
-    await expect(page.getByLabel('输入消息')).toHaveValue('对照标准分析这个段落');
+    await expect(page.getByLabel('输入消息')).toHaveValue(PARAGRAPH_PROMPT);
 
     await page.locator('#chat-attachment').setInputFiles(Array.from({ length: 5 }, (_, index) => ({
       name: `essay-${index + 1}.txt`,

@@ -159,10 +159,7 @@ describe('原始问题与生成后详细报告边界', () => {
       retrieve: async () => { events.push('retrieve'); return { knowledge: [], samples: [] }; },
       fetchRubricChunks: async () => [],
       save: async () => ({ conversationId: 'c1', messageId: 'm1' }),
-      generate: async (_prompt, search) => {
-        await search({ query: '作者意图' });
-        return { claims: [{ text: '具体回答。', citationIds: [] }] };
-      },
+      generate: async () => ({ claims: [{ text: '具体回答。', citationIds: [] }] }),
     }, { onProviderCallStart, onProviderUsage });
     expect(events).toEqual(['start', 'retrieve', 'settle']);
     expect(onProviderUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'retrieval', inputTokens: null, outputTokens: null }));
@@ -175,7 +172,7 @@ describe('原始问题与生成后详细报告边界', () => {
       retrieve: async () => { throw new Error('retrieval failed'); },
       fetchRubricChunks: async () => [],
       save: async () => ({ conversationId: 'c1', messageId: 'm1' }),
-      generate: async (_prompt, search) => { await search({ query: '作者意图' }); return { claims: [] }; },
+      generate: async () => ({ claims: [] }),
     }, { onProviderCallStart, onProviderUsage });
     expect(result.kind).toBe('refusal');
     expect(onProviderCallStart).toHaveBeenCalledTimes(1);

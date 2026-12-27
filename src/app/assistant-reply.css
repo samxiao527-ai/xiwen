@@ -1,0 +1,826 @@
+/* AI reply surface — thinking process, streaming reveal and Markdown typography.
+   Visual language: WorkBuddy / DSH style calm reading column, collapsible thinking block,
+   soft reveal and breathing caret, layered Markdown blocks. */
+
+/* ---------- Thinking process ---------- */
+.assistant-thinking {
+  max-inline-size: 100%;
+  margin-block-end: 10px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.assistant-thinking__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 36px;
+  min-inline-size: 0;
+  margin-inline-start: -8px;
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.assistant-thinking__toggle:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.assistant-thinking__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+}
+
+.assistant-thinking.is-live .assistant-thinking__icon {
+  color: var(--color-brand);
+}
+
+.assistant-thinking.is-live .assistant-thinking__label {
+  background: linear-gradient(
+    100deg,
+    var(--color-text-muted) 18%,
+    var(--color-text) 44%,
+    var(--color-text) 56%,
+    var(--color-text-muted) 82%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: thinking-shimmer 1.9s linear infinite;
+}
+
+@keyframes thinking-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+.assistant-thinking__timer {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.assistant-thinking__chevron {
+  color: var(--color-text-muted);
+  transition: transform var(--duration-fast, 150ms) var(--ease-out, cubic-bezier(0, 0, 0, 1));
+}
+
+.assistant-thinking.is-open .assistant-thinking__chevron {
+  transform: rotate(180deg);
+}
+
+.assistant-thinking__panel {
+  margin-block-start: 2px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 78%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface-subtle) 72%, transparent);
+}
+
+.assistant-thinking__panel[hidden] {
+  display: none;
+}
+
+.thinking-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thinking-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 20px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.thinking-step__marker {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+}
+
+.thinking-step.is-active {
+  color: var(--color-text-secondary);
+}
+
+.thinking-step.is-active .thinking-step__marker {
+  color: var(--color-brand);
+}
+
+.thinking-step.is-active .thinking-step__label {
+  animation: thinking-breathe 1.6s ease-in-out infinite;
+}
+
+.thinking-step.is-stopped {
+  color: var(--color-text-muted);
+}
+
+@keyframes thinking-breathe {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+
+.thinking-step__label {
+  min-inline-size: 0;
+}
+
+.thinking-step__duration {
+  margin-inline-start: auto;
+  padding-inline-start: 12px;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.thinking-spinner {
+  animation: thinking-spin 900ms linear infinite;
+}
+
+@keyframes thinking-spin {
+  to { transform: rotate(360deg); }
+}
+
+.assistant-thinking__waiting {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* ---------- Answer reveal ---------- */
+.assistant-content {
+  display: block;
+  min-inline-size: 0;
+}
+
+.assistant-markdown {
+  min-inline-size: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.assistant-markdown > :first-child {
+  margin-block-start: 0;
+}
+
+.assistant-markdown > :last-child {
+  margin-block-end: 0;
+}
+
+/* Zero-specificity reset so the rhythm rules below always win. */
+.assistant-markdown :where(p, ul, ol, blockquote, pre, .md-table-wrap, .math-display, hr, h1, h2, h3, h4, h5, h6) {
+  margin-block: 0;
+}
+
+.assistant-markdown > * + * {
+  margin-block-start: 16px;
+}
+
+.assistant-markdown > :is(h1, h2, h3, h4) + * {
+  margin-block-start: 10px;
+}
+
+.assistant-markdown > * + :is(h1, h2) {
+  margin-block-start: 32px;
+}
+
+.assistant-markdown > * + h3 {
+  margin-block-start: 26px;
+}
+
+.assistant-markdown > * + :is(h4, h5, h6) {
+  margin-block-start: 20px;
+}
+
+/* Streaming caret: sits inline at the end of the last text node. */
+.assistant-markdown .stream-cursor {
+  display: inline-block;
+  inline-size: 2px;
+  block-size: 1.05em;
+  margin-inline-start: 3px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  vertical-align: -.16em;
+  animation: stream-caret-breathe 1.05s ease-in-out infinite;
+}
+
+@keyframes stream-caret-breathe {
+  0%, 100% { opacity: .28; transform: scaleY(.86); }
+  50% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes reply-rise {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes thinking-step-in {
+  from { opacity: 0; translate: 0 3px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .message-animated .assistant-thinking {
+    animation: reply-rise 320ms var(--ease-out, cubic-bezier(0, 0, 0, 1)) both;
+  }
+
+  .thinking-step {
+    animation: thinking-step-in 240ms var(--ease-out, cubic-bezier(0, 0, 0, 1)) both;
+  }
+}
+
+/* ---------- Markdown typography ---------- */
+.assistant-markdown h1,
+.assistant-markdown h2,
+.assistant-markdown h3,
+.assistant-markdown h4,
+.assistant-markdown h5,
+.assistant-markdown h6 {
+  color: var(--color-text);
+  font-weight: 600;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+
+.assistant-markdown h1 {
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.assistant-markdown h2 {
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--color-border);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.assistant-markdown h3 {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.assistant-markdown h4,
+.assistant-markdown h5,
+.assistant-markdown h6 {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.assistant-markdown h5,
+.assistant-markdown h6 {
+  color: var(--color-text-secondary);
+}
+
+.assistant-markdown p {
+  white-space: normal;
+}
+
+.assistant-markdown strong {
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.assistant-markdown em {
+  font-style: italic;
+}
+
+.assistant-markdown del {
+  color: var(--color-text-muted);
+}
+
+.assistant-markdown a {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.assistant-markdown a:hover {
+  color: var(--color-brand-hover, var(--color-brand));
+}
+
+.assistant-markdown ul,
+.assistant-markdown ol {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 1.55em;
+}
+
+.assistant-markdown ul {
+  list-style: disc;
+}
+
+.assistant-markdown ol {
+  list-style: decimal;
+}
+
+.assistant-markdown ul ul {
+  list-style: circle;
+}
+
+.assistant-markdown ul ul ul {
+  list-style: square;
+}
+
+.assistant-markdown li {
+  margin: 0;
+  padding-inline-start: 3px;
+}
+
+.assistant-markdown li::marker {
+  color: var(--color-brand);
+  font-weight: 600;
+}
+
+.assistant-markdown ol li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+.assistant-markdown li > p {
+  margin: 0;
+}
+
+.assistant-markdown li > ul,
+.assistant-markdown li > ol {
+  margin-block-start: 8px;
+}
+
+.assistant-markdown li > input[type="checkbox"] {
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline: 0 6px;
+  vertical-align: -2px;
+  accent-color: var(--color-brand);
+}
+
+.assistant-markdown blockquote {
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--ui-color-brand-400, #818cf8);
+  border-radius: 0 12px 12px 0;
+  background: color-mix(in srgb, var(--color-brand-soft, var(--color-surface-subtle)) 62%, var(--color-surface));
+  color: var(--color-text-secondary);
+}
+
+.assistant-markdown blockquote > * + * {
+  margin-block-start: 10px;
+}
+
+.assistant-markdown hr {
+  margin-block: 24px;
+  block-size: 1px;
+  border: 0;
+  background: var(--color-border);
+}
+
+.assistant-markdown img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: 10px;
+}
+
+.assistant-markdown kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface-subtle);
+  font-family: var(--ui-font-mono);
+  font-size: .85em;
+}
+
+/* Inline code */
+.assistant-markdown :not(pre) > code {
+  padding: 2px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-family: var(--ui-font-mono);
+  font-size: .875em;
+  white-space: break-spaces;
+}
+
+/* Fenced code block */
+.md-code-block {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 12px;
+  background: #0f1115;
+  color: #e6e8ee;
+}
+
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px 6px 14px;
+  border-block-end: 1px solid rgb(255 255 255 / 7%);
+  background: rgb(255 255 255 / 4%);
+  color: #9aa3b2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.md-code-lang {
+  overflow: hidden;
+  font-family: var(--ui-font-mono);
+  letter-spacing: .02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 28px;
+  min-inline-size: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #aab2c0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.md-code-copy:hover {
+  background: rgb(255 255 255 / 8%);
+  color: #ffffff;
+}
+
+.md-code-pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: transparent;
+  color: inherit;
+  font-family: var(--ui-font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+.md-code-pre code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* Tables */
+.md-table-wrap {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  -webkit-overflow-scrolling: touch;
+}
+
+.md-table-wrap:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.assistant-markdown table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.assistant-markdown th,
+.assistant-markdown td {
+  padding: 10px 14px;
+  border-block-end: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.assistant-markdown th {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.assistant-markdown tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.assistant-markdown tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--color-surface-subtle) 45%, transparent);
+}
+
+/* Math */
+.assistant-markdown .katex {
+  font-size: 1.08em;
+}
+
+.assistant-markdown .math-display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.assistant-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.assistant-markdown > .katex-display {
+  margin-block: 14px;
+}
+
+.assistant-markdown > .katex-display:first-child {
+  margin-block-start: 0;
+}
+
+.assistant-markdown > .katex-display:last-child {
+  margin-block-end: 0;
+}
+
+/* Reduced motion: static labels, no shimmer/spin/caret. */
+@media (prefers-reduced-motion: reduce) {
+  .assistant-thinking.is-live .assistant-thinking__label {
+    background: none;
+    color: var(--color-text-secondary);
+    -webkit-text-fill-color: currentColor;
+    animation: none;
+  }
+
+  .thinking-spinner,
+  .thinking-step.is-active .thinking-step__label,
+  .assistant-markdown .stream-cursor {
+    animation: none;
+  }
+
+  .assistant-thinking__chevron {
+    transition: none;
+  }
+
+  .assistant-markdown .stream-cursor {
+    opacity: .7;
+  }
+}
+
+@media (max-width: 720px) {
+  .assistant-thinking__toggle {
+    min-block-size: 40px;
+    font-size: 13px;
+  }
+
+  .assistant-markdown h1 { font-size: 23px; }
+  .assistant-markdown h2 { font-size: 19px; }
+  .assistant-markdown h3 { font-size: 17px; }
+  .assistant-markdown > * + * { margin-block-start: 14px; }
+  .assistant-markdown > * + :is(h1, h2) { margin-block-start: 28px; }
+  .assistant-markdown > * + h3 { margin-block-start: 22px; }
+  .assistant-markdown blockquote { padding: 10px 13px; }
+  .assistant-markdown table { font-size: 13px; }
+  .assistant-markdown th,
+  .assistant-markdown td { padding: 8px 12px; }
+  .md-code-pre { padding: 12px 14px; font-size: 12.5px; }
+}
+
+/* ---------- Structured answer hierarchy ---------- */
+.assistant-structured {
+  display: grid;
+  gap: 18px;
+}
+
+.answer-brief {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-color-brand-300, #a5b4fc) 42%, var(--color-border));
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-brand-soft, var(--color-surface-subtle)) 72%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+}
+
+.answer-brief__label {
+  margin: 0;
+  color: var(--color-brand);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: .1em;
+}
+
+.answer-brief .assistant-markdown {
+  color: var(--color-text);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.7;
+}
+
+.answer-brief .assistant-markdown > * + * {
+  margin-block-start: 8px;
+}
+
+.answer-keypoints {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-inline-start: 1.3em;
+  list-style: disc;
+}
+
+.answer-keypoints li {
+  margin: 0;
+  padding-inline-start: 2px;
+}
+
+.answer-keypoints li::marker {
+  color: var(--color-brand);
+  font-weight: 600;
+}
+
+.answer-keypoints .assistant-markdown {
+  color: var(--color-text-secondary);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.answer-keypoints .assistant-markdown p {
+  margin: 0;
+}
+
+.answer-section {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.answer-section__heading {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+}
+
+.answer-section__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 40px;
+  min-inline-size: 0;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -.01em;
+  text-align: start;
+}
+
+.answer-section__toggle:hover {
+  color: var(--color-brand);
+}
+
+.answer-section__title {
+  min-inline-size: 0;
+}
+
+.answer-section__chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform var(--duration-fast, 150ms) var(--ease-out, cubic-bezier(0, 0, 0, 1));
+}
+
+.answer-section.is-open .answer-section__chevron {
+  transform: rotate(180deg);
+}
+
+.answer-section__live {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  animation: answer-live-pulse 1s ease-in-out infinite;
+}
+
+@keyframes answer-live-pulse {
+  0%, 100% { opacity: .25; transform: scale(.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.answer-section__panel {
+  min-inline-size: 0;
+}
+
+.answer-section__panel[hidden] {
+  display: none;
+}
+
+.answer-section__blocks {
+  display: grid;
+  gap: 14px;
+  padding-inline-start: 2px;
+}
+
+.answer-section__blocks .assistant-markdown {
+  color: inherit;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .answer-section__panel:not([hidden]) {
+    animation: answer-panel-in 180ms var(--ease-out, cubic-bezier(0, 0, 0, 1)) both;
+  }
+
+  .answer-section__toggle {
+    transition: color var(--duration-fast, 150ms) var(--ease-out, cubic-bezier(0, 0, 0, 1));
+  }
+}
+
+@keyframes answer-panel-in {
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-section__chevron {
+    transition: none;
+  }
+
+  .answer-section__live {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .assistant-structured {
+    gap: 16px;
+  }
+
+  .answer-brief {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .answer-brief .assistant-markdown {
+    font-size: 15.5px;
+  }
+
+  .answer-section__toggle {
+    min-block-size: 44px;
+    font-size: 17px;
+  }
+
+  .answer-section__blocks .assistant-markdown {
+    font-size: 15px;
+  }
+}

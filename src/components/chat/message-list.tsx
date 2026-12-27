@@ -15,8 +15,14 @@ import { ChatAvatar, UserBubble } from '@/components/ui/chat-primitives';
 import { AnalysisScopeCard, type AnalysisScopeItem } from './analysis-scope-card';
 import { MemoryManager, type MemoryItemData } from './memory-manager';
 import { TaskStatus, type TaskStatusData } from './task-status';
-import { chatStageText, type ChatPendingStage } from './pending-stages';
+import type { ChatPendingStage } from './pending-stages';
+import { AssistantMarkdown } from './assistant-markdown';
+import { AssistantStructuredReply } from './assistant-structured-reply';
+import { AssistantThinking } from './thinking-process';
 import { useMessageEntry } from '@/hooks/use-message-entry';
+import { useAnswerReveal } from '@/hooks/use-answer-reveal';
+import { normalizeReplyTrace, type ReplyTrace } from '@/lib/chat/reply-trace';
+import { normalizeQaPresentation } from '@/lib/qa/presentation';
 
 export interface ChatMessageAttachment {
   filename: string;
@@ -40,7 +46,7 @@ export interface ChatStructuredContent {
   candidates?: ChatCandidate[];
   suggestions?: Array<{ field: 'level'; value: 'SL' | 'HL'; source: string }>;
   missing?: string[];
-  confirmation?: { id: string; type: string; targetLabel: string; scope?: string };
+  confirmation?: { id: string; type: string; targetLabel: string };
   asOf?: string;
   fromDate?: string;
   toDate?: string;
@@ -51,7 +57,11 @@ export interface ChatStructuredContent {
   savedDraft?: { essayId: string; revisionId: string };
   reportHandoff?: boolean;
   reportDraft?: GradingInput;
-  cleared?: number;
+  qa?: {
+    kind?: string;
+    trace?: unknown;
+    presentation?: unknown;
+  };
 }
 
 export interface ChatMessage {
@@ -66,6 +76,8 @@ export interface ChatMessage {
   warning?: string;
   createdAt?: string;
   shouldAnimate?: boolean;
+  /** 本次会话实时收到的真实阶段轨迹；历史消息从 structured.qa.trace 读取。 */
+  trace?: ReplyTrace;
 }
 
 function formatAssistantDate(iso?: string): string {
@@ -78,49 +90,11 @@ function formatAssistantDate(iso?: string): string {
   }
 }
 
-function isListLine(line: string): boolean {
-  return /^[-•*]\s/.test(line);
-}
-
-function parseAssistantContent(content: string) {
-  const blocks = content.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean);
-  const summary = blocks[0] ?? '';
-  const rest = blocks.slice(1);
-  const expressionIndex = rest.findIndex((paragraph) => /^([可用]|参考)?[表达句式]/.test(paragraph));
-  const bodyBlocks = expressionIndex >= 0 ? rest.slice(0, expressionIndex) : rest;
-  const expressions = expressionIndex >= 0 ? rest.slice(expressionIndex) : [];
-  const body: string[] = [];
-  for (const block of bodyBlocks) {
-    const lines = block.split('\n').map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean);
-    if (lines.some(isListLine)) {
-      body.push(...lines);
-    } else {
-      body.push(lines.join(' '));
-    }
-  }
-  return { summary, body, expressions };
-}
-
-function AssistantContent({ content }: { content: string }) {
-  const { summary, body, expressions } = parseAssistantContent(content);
+function AssistantContent({ content, animate }: { content: string; animate: boolean }) {
+  const { displayed, streaming } = useAnswerReveal({ text: content, enabled: animate });
   return (
-    <div className="assistant-content">
-      {summary ? <p className="assistant-summary">{summary}</p> : null}
-      {body.length > 0 ? (
-        <div className="assistant-body">
-          {body.map((paragraph, index) => (
-            isListLine(paragraph)
-              ? <p key={index} className="assistant-list-item">{paragraph}</p>
-              : <p key={index}>{paragraph}</p>
-          ))}
-        </div>
-      ) : null}
-      {expressions.length > 0 ? (
-        <div className="assistant-expressions">
-          <p className="assistant-section-title">可用表达</p>
-          {expressions.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-        </div>
-      ) : null}
+    <div className={`assistant-content${streaming ? ' is-revealing' : ''}`}>
+      <AssistantMarkdown content={displayed} streaming={streaming} />
     </div>
   );
 }
@@ -141,6 +115,7 @@ export function MessageList({
   messages,
   pending = false,
   pendingStages = [],
+  pendingStartedAt,
   error = '',
   reloginHref,
   onRetry,
@@ -150,6 +125,7 @@ export function MessageList({
   messages: ChatMessage[];
   pending?: boolean;
   pendingStages?: ChatPendingStage[];
+  pendingStartedAt?: number;
   error?: string;
   reloginHref?: string;
   onRetry: () => void;
@@ -269,7 +245,7 @@ export function MessageList({
             />
           ))}
         {pending ? (
-          <PendingMessage stages={pendingStages} />
+          <PendingMessage stages={pendingStages} startedAt={pendingStartedAt} />
         ) : null}
         {error ? (
           <li className="message message-error">
@@ -309,6 +285,12 @@ function MessageItem({
   onCitation: (citation: Citation, trigger: HTMLButtonElement) => void;
 }) {
   const { ref, entered } = useMessageEntry(animateEntry);
+  const trace = message.role === 'assistant'
+    ? (message.trace ?? normalizeReplyTrace(message.structured?.qa?.trace))
+    : undefined;
+  const presentation = message.role === 'assistant'
+    ? normalizeQaPresentation(message.structured?.qa?.presentation)
+    : undefined;
 
   const structuredContent = message.role === 'assistant' ? (
     <>
@@ -317,7 +299,10 @@ function MessageItem({
           {message.attachments.map((item) => <li className="attachment-chip" key={item.filename}>{item.filename}</li>)}
         </ul>
       ) : null}
-      <AssistantContent content={message.content} />
+      {trace ? <AssistantThinking steps={trace.steps} durationMs={trace.durationMs} /> : null}
+      {presentation
+        ? <AssistantStructuredReply presentation={presentation} animate={animateEntry} />
+        : <AssistantContent content={message.content} animate={animateEntry} />}
       {message.structured?.reportHandoff ? (
         <p className="report-link-card"><Link className="button button-primary" href="/reports/new" onClick={() => {
         if (message.structured?.reportDraft) {
@@ -422,27 +407,14 @@ function MessageItem({
   );
 }
 
-export function PendingMessage({ stages }: { stages: ChatPendingStage[] }) {
+export function PendingMessage({ stages, startedAt }: { stages: ChatPendingStage[]; startedAt?: number }) {
   const { ref, entered } = useMessageEntry(true);
-  const currentStage = stages.at(-1);
 
   return (
     <li ref={ref} className={`message message-assistant message-pending${entered ? ' is-entered' : ''}`}>
       <ChatAvatar animated />
       <div className="message-content">
-        <div className="assistant-progress" role="status" aria-live="polite">
-          <p className="progress-label">{currentStage ? chatStageText(currentStage) : '正在等待回复'}</p>
-          {stages.length > 1 ? (
-            <ol className="assistant-progress-steps">
-              {stages.slice(0, -1).map((stage) => (
-                <li key={stage.stage} className="progress-step is-complete">
-                  <span className="progress-step-marker" aria-hidden="true" />
-                  <p className="progress-step-label">{chatStageText(stage)}</p>
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </div>
+        <AssistantThinking steps={stages} live startedAt={startedAt} />
       </div>
     </li>
   );

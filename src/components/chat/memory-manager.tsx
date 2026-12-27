@@ -35,13 +35,12 @@ function metaText(memory: MemoryItemData): string {
   return parts.join(' · ');
 }
 
-// 记忆管理：分类查看、查看来源、逐条修改、逐条删除（单确认）与全部清除（双确认）。
+// 记忆管理：分类查看、查看来源、逐条修改与逐条删除（单确认）。
 // 操作走真实 Memory API 并重新拉取列表；删除记忆不影响作文与报告。
 export function MemoryManager({ memories, warning }: { memories: MemoryItemData[]; warning?: string }) {
   const [items, setItems] = useState(memories);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [clearStep, setClearStep] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -89,20 +88,6 @@ export function MemoryManager({ memories, warning }: { memories: MemoryItemData[
       const data = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? '暂时无法删除学习记忆，请稍后重试');
       setDeletingId(null);
-      await reload();
-    });
-  }
-
-  async function clearAll() {
-    await run(async () => {
-      const response = await fetch('/api/memories/clear', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ scope: 'all', confirm: true }),
-      });
-      const data = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? '暂时无法清除学习记忆，请稍后重试');
-      setClearStep(false);
       await reload();
     });
   }
@@ -172,21 +157,6 @@ export function MemoryManager({ memories, warning }: { memories: MemoryItemData[
           );
         })
       )}
-      {items.length > 0 ? (
-        <div className="memory-clear-area">
-          {clearStep ? (
-            <div className="memory-clear-confirm" role="alert">
-              <p>将删除全部 {items.length} 条学习记忆，此操作不可恢复；你的作文、稿件、报告与对话不受影响。</p>
-              <div className="memory-form-actions">
-                <button type="button" className="button button-secondary" onClick={() => void clearAll()} disabled={busy}>确认清除全部记忆</button>
-                <button type="button" className="button button-quiet" onClick={() => setClearStep(false)} disabled={busy}>取消</button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="button button-quiet" onClick={() => setClearStep(true)} disabled={busy}>全部清除</button>
-          )}
-        </div>
-      ) : null}
     </section>
   );
 }

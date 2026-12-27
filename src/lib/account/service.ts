@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { removeUserMaterials } from '@/lib/material-store';
 import { CURRENT_TERMS_VERSION } from './terms';
 
 type Admin = SupabaseClient;
@@ -17,20 +18,6 @@ export class AccountConfirmationError extends Error {
   constructor(message?: string) {
     super(message ?? `注销账号是高风险操作，请提交 confirmation: "${ACCOUNT_DELETE_CONFIRMATION}" 并输入本人邮箱再次确认`);
     this.name = 'AccountConfirmationError';
-  }
-}
-
-export class ExportNotFoundError extends Error {
-  constructor() {
-    super('导出记录不存在或无权访问');
-    this.name = 'ExportNotFoundError';
-  }
-}
-
-export class ExportExpiredError extends Error {
-  constructor() {
-    super('下载链接已过期，请重新导出');
-    this.name = 'ExportExpiredError';
   }
 }
 
@@ -81,116 +68,6 @@ export async function recordConsent(
   if (error) throw error;
   await writeAudit(admin, userId, 'consent_recorded', { termsVersion: CURRENT_TERMS_VERSION });
   return { termsVersion: data.terms_version, consentedAt: data.consented_at };
-}
-
-export const EXPORT_TTL_MS = 10 * 60 * 1000;
-
-export async function createAccountExport(admin: Admin, userId: string): Promise<{ exportId: string; expiresAt: string }> {
-  const expiresAt = new Date(Date.now() + EXPORT_TTL_MS).toISOString();
-  const { data, error } = await admin.from('account_exports')
-    .insert({ user_id: userId, expires_at: expiresAt }).select('id, expires_at').single();
-  if (error) throw error;
-  await writeAudit(admin, userId, 'export_created', { exportId: data.id });
-  return { exportId: data.id as string, expiresAt: data.expires_at as string };
-}
-
-interface ExportPayload {
-  exportedAt: string;
-  account: { email: string };
-  essays: Array<Record<string, unknown>>;
-  reports: Array<Record<string, unknown>>;
-  orders: Array<Record<string, unknown>>;
-}
-
-export async function buildExportDownload(
-  admin: Admin,
-  exportId: string,
-  userId: string,
-  email: string,
-): Promise<ExportPayload> {
-  const { data: record, error } = await admin.from('account_exports')
-    .select('id, user_id, expires_at').eq('id', exportId).maybeSingle();
-  if (error) throw error;
-  if (!record || record.user_id !== userId) throw new ExportNotFoundError();
-  if (new Date(record.expires_at as string).getTime() <= Date.now()) throw new ExportExpiredError();
-
-  const { data: essayRows, error: essayError } = await admin.from('essays')
-    .select('id, title, course, level, assessment_type, created_at')
-    .eq('user_id', userId).order('created_at', { ascending: true });
-  if (essayError) throw essayError;
-  const { data: revisionRows, error: revisionError } = await admin.from('essay_revisions')
-    .select('id, essay_id, revision_number, origin, input, created_at')
-    .eq('user_id', userId).order('revision_number', { ascending: true });
-  if (revisionError) throw revisionError;
-  const { data: reportRows, error: reportError } = await admin.from('reports')
-    .select('id, revision_id, status, total_score, max_score, guide_version, report, created_at')
-    .eq('user_id', userId).order('created_at', { ascending: true });
-  if (reportError) throw reportError;
-
-  // 订单只导出必要字段（金额、状态、时间），不含渠道单号与幂等键，更不含作文内容。
-  // 计划 C 的 orders 表在未应用 0010 的库上不存在（42P01），此时按无订单处理。
-  let orderRows: Array<Record<string, unknown>> = [];
-  const { data: orders, error: orderError } = await admin.from('orders')
-    .select('id, sku, amount_cents, currency, status, provider, paid_at, created_at')
-    .eq('user_id', userId).order('created_at', { ascending: true });
-  if (orderError) {
-    if (orderError.code !== '42P01') throw orderError;
-  } else {
-    orderRows = orders ?? [];
-  }
-
-  const revisionsByEssay = new Map<string, Array<Record<string, unknown>>>();
-  for (const row of revisionRows ?? []) {
-    const list = revisionsByEssay.get(row.essay_id as string) ?? [];
-    list.push({
-      id: row.id,
-      revisionNumber: row.revision_number,
-      origin: row.origin,
-      input: row.input,
-      createdAt: row.created_at,
-    });
-    revisionsByEssay.set(row.essay_id as string, list);
-  }
-
-  const { error: downloadError } = await admin.from('account_exports')
-    .update({ downloaded_at: new Date().toISOString() }).eq('id', exportId);
-  if (downloadError) throw downloadError;
-  await writeAudit(admin, userId, 'export_downloaded', { exportId });
-
-  return {
-    exportedAt: new Date().toISOString(),
-    account: { email },
-    essays: (essayRows ?? []).map((row) => ({
-      id: row.id,
-      title: row.title,
-      course: row.course,
-      level: row.level,
-      assessmentType: row.assessment_type,
-      createdAt: row.created_at,
-      revisions: revisionsByEssay.get(row.id as string) ?? [],
-    })),
-    reports: (reportRows ?? []).map((row) => ({
-      id: row.id,
-      revisionId: row.revision_id,
-      status: row.status,
-      totalScore: row.total_score,
-      maxScore: row.max_score,
-      guideVersion: row.guide_version,
-      report: row.report,
-      createdAt: row.created_at,
-    })),
-    // 支付记录仅含必要字段（金额、状态、时间），详见隐私政策。
-    orders: orderRows.map((row) => ({
-      id: row.id,
-      sku: row.sku,
-      amountCents: row.amount_cents,
-      currency: row.currency,
-      status: row.status,
-      provider: row.provider,
-      paidAt: row.paid_at,
-      createdAt: row.created_at,
-    })),
-  };
 }
 
 const DELETION_STEPS = ['revoke_entitlements', 'delete_content', 'delete_auth_user'] as const;
@@ -335,6 +212,7 @@ async function deleteAllUserContent(admin: Admin, userId: string): Promise<Recor
   };
 
   // 顺序按外键依赖排列；每一步都是幂等删除，失败重跑不会产生重复或残留。
+  await removeUserMaterials(admin, userId);
   await remove('exports', 'account_exports');
   await remove('consents', 'consent_records');
   await remove('attachments', 'attachments');
@@ -347,6 +225,7 @@ async function deleteAllUserContent(admin: Admin, userId: string): Promise<Recor
   await remove('reports', 'reports');
   await remove('revisions', 'essay_revisions');
   await remove('essays', 'essays');
+  await remove('materials', 'essay_materials');
   await remove('tasks', 'tasks');
   await remove('usageEvents', 'usage_events');
   await remove('usageReservations', 'usage_reservations');

@@ -28,26 +28,62 @@ test.describe('聊天界面像素级走查', () => {
       return {
         main: main.left + main.width / 2,
         greeting: center('.chat-greeting'),
-        intro: center('.chat-intro'),
         eyebrow: center('.chat-empty__eyebrow'),
         examples: center('.chat-empty__examples'),
         composer: center('.chat-composer'),
       };
     });
-    for (const value of [alignment.greeting, alignment.intro, alignment.eyebrow, alignment.examples, alignment.composer]) {
+    for (const value of [alignment.greeting, alignment.eyebrow, alignment.examples, alignment.composer]) {
       expect(Math.abs(value - alignment.main)).toBeLessThanOrEqual(1);
     }
+    await expect(page.locator('.chat-intro')).toHaveCount(0);
     await expect(page.locator('.chat-empty__eyebrow')).toContainText('IB 中文 A');
     await expect(page.locator('.matrix-interactive')).toHaveCount(0);
     await expect(page.locator('.chat-examples button')).toHaveCount(4);
     for (const label of ['生成一份 Paper 1 详细报告', '对照标准分析这个段落', '比较多篇作文的共性问题', '结合作品证据回答一个问题']) {
       await expect(page.getByRole('button', { name: label })).toBeVisible();
     }
-    await expect(page.locator('.chat-examples')).toHaveCSS('display', 'flex');
-    await expect(page.locator('.chat-examples button').first()).toHaveCSS('min-block-size', '36px');
-    await expect(page.locator('.chat-examples button').first()).toHaveCSS('border-radius', '999px');
+    await expect(page.locator('.chat-examples')).toHaveCSS('display', 'grid');
+    await expect(page.locator('.chat-examples button').first()).toHaveCSS('border-radius', '12px');
+    await expect(page.locator('.example-prompt__meta')).toHaveText([
+      '逐项拆解结构、立意与论证 · A–C',
+      '检查修辞、语境与扣题度 · B/C',
+      '汇总高频失分点与改进优先级 · 全维度',
+      '定位引文并核对阐释深度 · C/D',
+    ]);
+    const cards = await page.locator('.chat-examples button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+      }));
+    expect(new Set(cards.map((card) => card.left)).size).toBe(2);
+    expect(new Set(cards.map((card) => card.top)).size).toBe(2);
+    expect(new Set(cards.map((card) => card.height)).size).toBe(1);
+    expect(cards[0].top).toBe(cards[1].top);
+    expect(cards[0].left).toBeLessThan(cards[1].left);
+    expect(cards[2].left).toBe(cards[0].left);
+    expect(cards[3].left).toBe(cards[1].left);
+    expect(cards[2].top).toBeGreaterThan(cards[0].top);
+    expect(cards[2].width).toBe(cards[0].width);
     await expect(page.getByText('展开全部能力')).toHaveCount(0);
     await expect(page.locator('.chat-capability-details')).toHaveCount(0);
+  });
+
+  test('390px 时起手卡片单列排布，不产生横向溢出', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/chat?new=1');
+
+    const cards = page.locator('.chat-examples button');
+    await expect(cards).toHaveCount(4);
+    const geometry = await cards.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { left: Math.round(rect.left), top: Math.round(rect.top), height: Math.round(rect.height) };
+      }));
+    expect(new Set(geometry.map((card) => card.left)).size).toBe(1);
+    expect(new Set(geometry.map((card) => card.top)).size).toBe(4);
+    expect(new Set(geometry.map((card) => card.height)).size).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
   test('空态没有装饰动画或额外交互停靠点', async ({ page }) => {
@@ -132,25 +168,26 @@ test.describe('聊天界面像素级走查', () => {
     await expect(input).toHaveAttribute('placeholder', placeholder);
   });
 
-  test('输入区采用上下分层、200px 高度上限、16px 字体和圆形品牌蓝发送按钮', async ({ page }) => {
+  test('白色输入区采用 24px 圆角、200px 高度上限、15px 字体和圆形品牌蓝发送按钮', async ({ page }) => {
     await page.goto('/chat?new=1');
     const input = page.getByLabel('输入消息');
     const send = page.getByRole('button', { name: '发送' });
 
-    await expect(page.locator('.chat-composer')).toHaveCSS('border-radius', '20px');
-    await expect(input).toHaveCSS('font-size', '16px');
+    await expect(page.locator('.chat-composer')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.chat-composer')).toHaveCSS('border-radius', '24px');
+    await expect(input).toHaveCSS('font-size', '15px');
     const layout = await page.locator('.chat-composer').evaluate((composer) => {
       const textarea = composer.querySelector('textarea')!.getBoundingClientRect();
       const toolbar = composer.querySelector('.composer-row')!.getBoundingClientRect();
       return { textareaBottom: textarea.bottom, toolbarTop: toolbar.top };
     });
     expect(layout.textareaBottom).toBeLessThanOrEqual(layout.toolbarTop);
-    expect((await page.locator('.chat-composer').boundingBox())!.width).toBe(800);
+    expect((await page.locator('.chat-composer').boundingBox())!.width).toBe(720);
     await expect(send).toHaveCSS('border-radius', '50%');
     await expect(send).toBeDisabled();
     await input.fill('作者意图怎么写？');
     await expect(send).toBeEnabled();
-    await expect(send).toHaveCSS('background-color', 'rgb(91, 124, 250)');
+    await expect(send).toHaveCSS('background-color', 'rgb(99, 102, 241)');
     await expect(send).toHaveCSS('color', 'rgb(255, 255, 255)');
 
     await input.fill(Array.from({ length: 40 }, (_, index) => `第 ${index + 1} 行`).join('\n'));
@@ -314,7 +351,7 @@ test.describe('聊天界面像素级走查', () => {
     await expect(page.locator('.conversation-sidebar .conversation-item', { hasText: '待删除会话' })).toHaveCount(0);
   });
 
-  test('390px 导航与账户菜单的真实点击目标至少 44×44，课程菜单已移除', async ({ page }) => {
+  test('390px 导航与账户菜单的真实点击目标至少 44×44，已下线的清除与导出入口不显示', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/chat?new=1');
 
@@ -355,25 +392,27 @@ test.describe('聊天界面像素级走查', () => {
     expect(horizontalFit.scrollWidth, JSON.stringify(horizontalFit)).toBeLessThanOrEqual(horizontalFit.viewport);
 
     await page.getByRole('button', { name: '账户菜单' }).click();
+    await expect(page.getByRole('button', { name: '清除此课程学习记忆' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '导出我的数据' })).toHaveCount(0);
+    await expect(page.locator('.user-menu-panel')).not.toContainText('正在准备导出');
     await expectRealTargetSizes('.user-menu-item');
     await expectUserMenuWithinViewport('初始账户面板');
-    await page.getByRole('button', { name: '清除此课程学习记忆' }).click();
+    await page.getByRole('button', { name: '注销账号' }).click();
     await expectRealTargetSizes('.user-menu-confirm button');
     await expectUserMenuWithinViewport('确认状态账户面板');
   });
 
-  test('账户菜单首项可确认清除课程学习记忆', async ({ page }) => {
-    let clearBody: { scope?: string; confirm?: boolean } | null = null;
-    await page.route('**/api/memories/clear', async (route) => {
-      clearBody = route.request().postDataJSON() as typeof clearBody;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cleared: 3, scope: 'all' }) });
-    });
+  test('账户菜单不再提供清除课程学习记忆或导出数据', async ({ page }) => {
     await page.goto('/chat?new=1');
 
     await page.getByRole('button', { name: '账户菜单' }).click();
-    await page.getByRole('button', { name: '清除此课程学习记忆' }).click();
-    await page.getByRole('button', { name: '确认清除学习记忆' }).click();
-    await expect(page.getByRole('status')).toContainText('已清除 3 条学习记忆');
-    expect(clearBody).toEqual({ scope: 'all', confirm: true });
+    const panel = page.locator('.user-menu-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('button', { name: '清除此课程学习记忆' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '确认清除学习记忆' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '导出我的数据' })).toHaveCount(0);
+    await expect(panel).not.toContainText('正在准备导出');
+    await expect(panel.getByRole('button', { name: '注销账号' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: '退出' })).toBeVisible();
   });
 });

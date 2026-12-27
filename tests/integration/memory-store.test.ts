@@ -19,7 +19,6 @@ vi.mock('@/lib/auth', () => {
 });
 
 import { DELETE as deleteMemoryRoute, PATCH as patchMemoryRoute } from '@/app/api/memories/[id]/route';
-import { POST as clearMemoriesRoute } from '@/app/api/memories/clear/route';
 import { GET as listMemoriesRoute, POST as upsertMemoryRoute } from '@/app/api/memories/route';
 import {
   createAnalyticMemory,
@@ -204,49 +203,12 @@ describe.skipIf(!enabled)('长期学习记忆仓库与 API', () => {
     expect(warning).toBeNull();
   });
 
-  it('全部清除必须显式确认范围', async () => {
-    await upsertMemoryRoute(post('/api/memories', { category: 'preference', content: '待清除 A' }));
-    await upsertMemoryRoute(post('/api/memories', { category: 'learning_track', content: '待清除 B' }));
-    const { data: essay } = await admin.from('essays').insert({
-      user_id: userId, course: 'language_literature', level: 'SL', assessment_type: 'paper1', title: '清除范围',
-    }).select().single();
-    await createAnalyticMemory(userId, {
-      category: 'writing_trait', content: '待清除 C',
-      validFrom: '2026-01-01T00:00:00.000Z', validTo: '2026-02-01T00:00:00.000Z',
-      sources: [{ essayId: essay!.id }],
-    });
-
-    const missingConfirm = await clearMemoriesRoute(post('/api/memories/clear', { scope: 'all' }));
-    expect(missingConfirm.status).toBe(400);
-    const falseConfirm = await bodyOf(await clearMemoriesRoute(post('/api/memories/clear', { scope: 'all', confirm: false })));
-    expect(falseConfirm.error).toContain('确认');
-    const missingScope = await clearMemoriesRoute(post('/api/memories/clear', { confirm: true }));
-    expect(missingScope.status).toBe(400);
-
-    const scoped = await bodyOf(await clearMemoriesRoute(post('/api/memories/clear', { scope: 'explicit', confirm: true })));
-    expect(scoped).toMatchObject({ cleared: 2, scope: 'explicit' });
-    const remaining = await bodyOf(await listMemoriesRoute(new Request('http://localhost/api/memories')));
-    expect(remaining.memories).toHaveLength(1);
-    expect(remaining.memories[0].kind).toBe('analytic');
-
-    const withInvalid = await bodyOf(await listMemoriesRoute(new Request('http://localhost/api/memories?includeInvalid=1')));
-    expect(withInvalid.memories).toHaveLength(2);
-    expect(withInvalid.memories.every((memory: { userId: string }) => memory.userId === userId)).toBe(true);
-
-    const everything = await bodyOf(await clearMemoriesRoute(post('/api/memories/clear', { scope: 'all', confirm: true })));
-    expect(everything.cleared).toBe(2);
-    const empty = await bodyOf(await listMemoriesRoute(new Request('http://localhost/api/memories?includeInvalid=1')));
-    expect(empty.memories).toEqual([]);
-  });
-
   it('未登录请求被拒绝', async () => {
     authState.userId = '';
     const listResponse = await listMemoriesRoute(new Request('http://localhost/api/memories'));
     expect(listResponse.status).toBe(401);
     const createResponse = await upsertMemoryRoute(post('/api/memories', { category: 'preference', content: 'x' }));
     expect(createResponse.status).toBe(401);
-    const clearResponse = await clearMemoriesRoute(post('/api/memories/clear', { scope: 'all', confirm: true }));
-    expect(clearResponse.status).toBe(401);
     authState.userId = userId;
   });
 });

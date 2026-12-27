@@ -18,7 +18,7 @@ test.describe('对话与详细报告双核心', () => {
     const fixture = await seedReport(student.id);
     await revokePilotAccess(student.id);
     await page.goto('/chat');
-    await expect(page.getByRole('heading', { name: '今天想分析什么？' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今天想分析什么' })).toBeVisible();
     await expect(page.getByText('旧问题')).toHaveCount(0);
     const conversations = page.locator('#conversation-sidebar');
     await expect(conversations).toContainText('意象分析答疑');

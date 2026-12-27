@@ -54,12 +54,15 @@ describe('机构试点公开文案', () => {
 
 
 describe('机构试点集成清理', () => {
-  it('隐私导出说明与 ExportPayload 一致并披露历史订单', () => {
+  it('隐私政策不再承诺已下线的账户导出，并说明学习记忆的逐条管理方式', () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
 
-    expect(html).toContain('账号邮箱、作文与改写记录、报告，以及历史订单记录（如有）');
-    expect(html).toContain('导出文件不包含免费答疑或报告追问的对话与消息');
-    expect(html).not.toContain('改写记录与对话数据');
+    expect(html).toContain('可在学习记忆中修改或逐条删除');
+    expect(html).toContain('在学习记忆管理中修改或逐条删除学习记忆');
+    expect(html).not.toContain('账号数据导出');
+    expect(html).not.toContain('在账户菜单中导出');
+    expect(html).not.toContain('导出文件不包含');
+    expect(html).not.toContain('在账户菜单中清除学习档案');
   });
 
   it('样例页与两种报告工作区都提供免费答疑和机构试点详细批改路径', () => {

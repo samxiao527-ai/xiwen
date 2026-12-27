@@ -2,6 +2,7 @@
 
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import type { ReportAnchor, WorkspaceResponse } from '@/lib/grading/report-workspace';
+import { MaterialOriginal } from '@/components/material-attachment';
 import { DocumentParagraphs } from './essay-panel';
 
 export function SourcePanel({ report, input, model, selectedAnchorId, onAnchorActivate }: {
@@ -21,6 +22,9 @@ export function SourcePanel({ report, input, model, selectedAnchorId, onAnchorAc
         <h2 id="source-panel-heading">被分析原文</h2>
       </header>
       <div className="report-workspace__source-scroll" key={responseIndex}>
+        {paper1Response?.sourceFile ? (
+          <MaterialOriginal material={paper1Response.sourceFile} heading="被分析原文原件" />
+        ) : null}
         {hasContent ? (
           <DocumentParagraphs
             paragraphs={model.sourceParagraphs}

@@ -7,6 +7,7 @@ import type { Citation } from '@/lib/knowledge/types';
 import { buildWorkspaceResponse, type FeedbackTab, type ReportAnchor } from '@/lib/grading/report-workspace';
 import { Button } from '@/components/ui/button';
 import { CitationDrawer } from '@/components/citation-drawer';
+import { MaterialLink } from '@/components/material-attachment';
 import { RevisionHistory } from '@/components/revision-history';
 import type { LongitudinalReportViewProps } from '@/components/longitudinal-report-view';
 import type { GradingInput } from '@/lib/grading/schema';
@@ -57,6 +58,10 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
     () => buildWorkspaceResponse(report, gradingInput, activeResponse),
     [report, gradingInput, activeResponse],
   );
+  const activePaper1Response = gradingInput?.assessmentType === 'paper1'
+    ? gradingInput.responses[activeResponse] ?? null
+    : null;
+  const paper2QuestionFile = gradingInput?.assessmentType === 'paper2' ? gradingInput.questionFile : undefined;
   const selectedAnchor = selectedAnchorId
     ? [...model.evidence, ...model.suggestions].find((anchor) => anchor.id === selectedAnchorId) ?? null
     : null;
@@ -225,13 +230,17 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
             {gradingInput.assessmentType === 'paper1' ? (
               <>
                 <h2>引导题</h2>
-                <p>{gradingInput.responses[activeResponse]?.guidingQuestion}</p>
+                <p>{activePaper1Response?.guidingQuestion}</p>
+                {activePaper1Response?.guidingFile ? (
+                  <MaterialLink material={activePaper1Response.guidingFile} label="引导题原件" />
+                ) : null}
               </>
             ) : (
               <>
                 <h2>所答题目</h2>
                 <p>{gradingInput.question}</p>
                 <p className="report-workspace__prompt-works">《{gradingInput.works[0]}》与《{gradingInput.works[1]}》</p>
+                {paper2QuestionFile ? <MaterialLink material={paper2QuestionFile} label="所答题目原件" /> : null}
               </>
             )}
           </section>

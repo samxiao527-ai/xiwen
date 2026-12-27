@@ -108,7 +108,6 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
   const tryListMemories = vi.fn(async () => ({ memories: [] as Memory[], warning: null }));
   const tryUpsertExplicitMemory = vi.fn(async () => ({ memory: memory(), created: true, warning: null }));
   const deleteMemory = vi.fn(async () => undefined);
-  const clearMemories = vi.fn(async () => ({ cleared: 3, scope: 'all' as const }));
   const savePrivateDraft = vi.fn(async () => ({ essayId: 'e-8', revisionId: 'rev-8' }));
   const deleteEssay = vi.fn(async () => undefined);
   const clearProfile = vi.fn(async () => ({ essays: 2, revisions: 2, reports: 1, memories: 3 }));
@@ -121,14 +120,14 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
   const deps: CoordinatorDependencies = {
     answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays, getLatestTask,
     listRevisions, listReports, listConversations, listDrafts,
-    tryListMemories, tryUpsertExplicitMemory, deleteMemory, clearMemories,
+    tryListMemories, tryUpsertExplicitMemory, deleteMemory,
     savePrivateDraft, deleteEssay, clearProfile,
     requirePilotReportAccess, loadReportFollowupContext,
     now: () => NOW,
     timeZone: 'Asia/Shanghai',
     ...overrides,
   };
-  return { deps, fns: { answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays, getLatestTask, listRevisions, listReports, listConversations, listDrafts, tryListMemories, tryUpsertExplicitMemory, deleteMemory, clearMemories, savePrivateDraft, deleteEssay, clearProfile, requirePilotReportAccess, loadReportFollowupContext } };
+  return { deps, fns: { answerQuestion, createTask, runNextTaskUnit, listObjects, listScopeEssays, getLatestTask, listRevisions, listReports, listConversations, listDrafts, tryListMemories, tryUpsertExplicitMemory, deleteMemory, savePrivateDraft, deleteEssay, clearProfile, requirePilotReportAccess, loadReportFollowupContext } };
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -265,6 +264,66 @@ describe('聊天协调 · 能力介绍与答疑', () => {
       expect(decision.structured?.qa).toMatchObject({ kind: 'answer' });
       expect(decision.structured?.qa).not.toHaveProperty('thinking');
       expect((decision.structured?.qa as { claims: Array<{ citations: unknown[] }> }).claims[0].citations).toHaveLength(1);
+    }
+  });
+
+  it('把意图识别给出的检索判断原样传给答疑服务', async () => {
+    const { deps, fns } = makeDeps();
+    await coordinateChat(makeInput({
+      message: '怎么分析作者选择？',
+      candidate: demand('qa', {
+        questionText: '怎么分析作者选择？',
+        retrieval: { needed: true, query: '作者选择 形式特征 意义建构', includeSamples: false },
+      }),
+    }), deps);
+    expect(fns.answerQuestion).toHaveBeenCalledWith(expect.objectContaining({
+      retrievalPlan: { needed: true, query: '作者选择 形式特征 意义建构', includeSamples: false },
+    }));
+  });
+
+  it('检索判断为不需要资料时把 needed=false 传给答疑服务', async () => {
+    const { deps, fns } = makeDeps();
+    await coordinateChat(makeInput({
+      message: '写作时怎么安排段落节奏？',
+      candidate: demand('qa', {
+        questionText: '写作时怎么安排段落节奏？',
+        retrieval: { needed: false, query: '', includeSamples: false },
+      }),
+    }), deps);
+    expect(fns.answerQuestion).toHaveBeenCalledWith(expect.objectContaining({
+      retrievalPlan: { needed: false, query: '', includeSamples: false },
+    }));
+  });
+
+  it('结构化答疑结果把 presentation 一并写入 decision.structured.qa', async () => {
+    const presentation = {
+      summary: { text: '先给结论。', citations: [] },
+      keyPoints: [{ text: '一个要点。', citations: [] }],
+      sections: [{ heading: '分节标题', blocks: [{ text: '分节正文。', citations: [] }] }],
+    };
+    const { deps } = makeDeps({
+      answerQuestion: async () => ({
+        kind: 'answer',
+        message: '',
+        claims: [
+          { text: presentation.summary.text, citations: [] },
+          { text: presentation.keyPoints[0].text, citations: [] },
+          { text: presentation.sections[0].blocks[0].text, citations: [] },
+        ],
+        presentation,
+        conversationId: 'conv-1',
+        messageId: 'm-1',
+      }),
+    });
+    const decision = await coordinateChat(makeInput({
+      message: '作者意图怎么分析？',
+      candidate: demand('qa', { questionText: '作者意图怎么分析？' }),
+    }), deps);
+    expect(decision.kind).toBe('reply');
+    if (decision.kind === 'reply') {
+      expect((decision.structured?.qa as { presentation?: unknown }).presentation).toEqual(presentation);
+      expect(decision.message).toContain('先给结论。');
+      expect(decision.message).toContain('分节正文。');
     }
   });
 
@@ -767,23 +826,17 @@ describe('聊天协调 · 记忆管理', () => {
     expect(second.message).toContain('确认');
   });
 
-  it('清除全部学习记忆需确认，且与作文、报告删除范围分开', async () => {
+  it('已下线的清除全部学习记忆意图不再进入确认或执行', async () => {
     const { deps, fns } = makeDeps();
-    const first = await coordinateChat(makeInput({
+    const decision = await coordinateChat(makeInput({
       message: '清除全部学习记忆。',
       candidate: demand('memory_manage', { memoryOperation: 'clear' }),
     }), deps);
-    expect(first.kind).toBe('confirmation');
-    if (first.kind === 'confirmation') expect(first.confirmation.type).toBe('clear_memories');
-
-    const second = await coordinateChat(makeInput({
-      message: '确认',
-      candidate: { demands: [{ task: 'conversation_manage', slots: { manageOperation: 'confirm' } }] },
-      context: first.context,
-    }), deps);
-    expect(fns.clearMemories).toHaveBeenCalledWith('user-1', { scope: 'all', confirm: true });
-    expect(second.message).toContain('作文');
-    expect(second.message).toContain('报告');
+    expect(decision.kind).toBe('clarification');
+    expect(decision.context.pendingConfirmation).toBeNull();
+    expect(fns.deleteMemory).not.toHaveBeenCalled();
+    expect(fns.deleteEssay).not.toHaveBeenCalled();
+    expect(fns.clearProfile).not.toHaveBeenCalled();
   });
 
   it('过期确认不再执行', async () => {
@@ -1025,7 +1078,6 @@ describe('聊天协调 · 模型边界', () => {
       candidate: { demands: [{ task: 'conversation_manage', slots: { manageOperation: 'confirm' } }] },
     }), deps);
     expect(decision.kind).not.toBe('confirmation');
-    expect(fns.clearMemories).not.toHaveBeenCalled();
     expect(fns.deleteMemory).not.toHaveBeenCalled();
     expect(fns.deleteEssay).not.toHaveBeenCalled();
     expect(fns.clearProfile).not.toHaveBeenCalled();

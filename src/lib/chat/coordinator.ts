@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { QaResult, ReportFollowupContext } from '@/lib/qa/schema';
+import type { QaRetrievalPlan } from '@/lib/qa/retrieval-plan';
 import { answerQuestion } from '@/lib/qa/service';
 import { fetchRubricChunks, retrieveKnowledge } from '@/lib/knowledge/retrieval';
 import { isSyllabusQuestion } from '@/lib/knowledge/syllabus-facts';
@@ -10,12 +11,11 @@ import { createTask, runNextTaskUnit } from '@/lib/tasks/runner';
 import type { Task } from '@/lib/tasks/schema';
 import { requirePilotReportAccess } from '@/lib/access/pilot';
 import {
-  clearMemories,
   deleteMemory,
   tryListMemories,
   tryUpsertExplicitMemory,
 } from '@/lib/memory/service';
-import type { Memory, MemoryClearScope, MemoryWarning } from '@/lib/memory/schema';
+import type { Memory, MemoryWarning } from '@/lib/memory/schema';
 import { parseGradingInput, type GradingInput } from '@/lib/grading/schema';
 import { generateQuickEssayReview } from '@/lib/ai';
 import {
@@ -70,7 +70,7 @@ export interface RevisionSummary {
 
 export interface CoordinatorDependencies {
   admin?: SupabaseClient;
-  answerQuestion?: (input: { userId: string; conversationId?: string; question: string; paragraph?: string; reportContext?: ReportFollowupContext }) => Promise<QaResult>;
+  answerQuestion?: (input: { userId: string; conversationId?: string; question: string; paragraph?: string; reportContext?: ReportFollowupContext; retrievalPlan?: QaRetrievalPlan }) => Promise<QaResult>;
   generateQuickReview?: (input: { level: 'SL' | 'HL'; content: string }) => Promise<string>;
   createTask?: (input: { userId: string; kind: 'grading' | 'cross_essay_analysis'; idempotencyKey: string; input: unknown }) => Promise<Task>;
   runNextTaskUnit?: (taskId: string, userId: string) => Promise<Task>;
@@ -86,7 +86,6 @@ export interface CoordinatorDependencies {
   tryListMemories?: (userId: string) => Promise<{ memories: Memory[]; warning: MemoryWarning | null }>;
   tryUpsertExplicitMemory?: (userId: string, input: unknown) => Promise<{ memory: Memory | null; created: boolean; warning: MemoryWarning | null }>;
   deleteMemory?: (userId: string, memoryId: string) => Promise<void>;
-  clearMemories?: (userId: string, input: unknown) => Promise<{ cleared: number; scope: MemoryClearScope }>;
   savePrivateDraft?: (userId: string, input: unknown) => Promise<{ essayId: string; revisionId: string }>;
   deleteEssay?: (userId: string, essayId: string) => Promise<void>;
   clearProfile?: (userId: string, confirmation: string) => Promise<unknown>;
@@ -113,7 +112,6 @@ interface ResolvedDependencies {
   tryListMemories: NonNullable<CoordinatorDependencies['tryListMemories']>;
   tryUpsertExplicitMemory: NonNullable<CoordinatorDependencies['tryUpsertExplicitMemory']>;
   deleteMemory: NonNullable<CoordinatorDependencies['deleteMemory']>;
-  clearMemories: NonNullable<CoordinatorDependencies['clearMemories']>;
   savePrivateDraft: NonNullable<CoordinatorDependencies['savePrivateDraft']>;
   deleteEssay: NonNullable<CoordinatorDependencies['deleteEssay']>;
   clearProfile: NonNullable<CoordinatorDependencies['clearProfile']>;
@@ -182,7 +180,6 @@ function resolveDependencies(deps: CoordinatorDependencies): ResolvedDependencie
     tryListMemories: deps.tryListMemories ?? tryListMemories,
     tryUpsertExplicitMemory: deps.tryUpsertExplicitMemory ?? tryUpsertExplicitMemory,
     deleteMemory: deps.deleteMemory ?? ((userId, memoryId) => deleteMemory(userId, memoryId)),
-    clearMemories: deps.clearMemories ?? ((userId, input) => clearMemories(userId, input)),
     savePrivateDraft: deps.savePrivateDraft ?? ((userId, input) => savePrivateDraft(getAdmin(), parseGradingInput(input), userId)),
     deleteEssay: deps.deleteEssay ?? ((userId, essayId) => deleteOwnedEssay(getAdmin(), essayId, userId)),
     clearProfile: deps.clearProfile ?? ((userId) => clearLearningProfile(getAdmin(), userId, PROFILE_CLEAR_CONFIRMATION)),
@@ -563,16 +560,28 @@ async function runQuestion(
 ): Promise<ChatDecision> {
   // 免费答疑不接收段落或附件；整篇反馈仍由详细报告流程处理。
   const question = slots.questionText?.trim() || input.message;
+  const retrievalPlan = retrievalPlanFromSlots(slots);
   const current = state.context.currentObject;
   if (current?.type === 'report') {
-    return runReportFollowup(input, deps, state, current.id, question);
+    return runReportFollowup(input, deps, state, current.id, question, retrievalPlan);
   }
   const result = await deps.answerQuestion({
     userId: input.userId,
     ...(input.conversationId ? { conversationId: input.conversationId } : {}),
     question,
+    ...(retrievalPlan ? { retrievalPlan } : {}),
   });
   return qaReply(result, state);
+}
+
+function retrievalPlanFromSlots(slots: ChatDemandSlots): QaRetrievalPlan | undefined {
+  const retrieval = slots.retrieval;
+  if (!retrieval) return undefined;
+  return {
+    needed: retrieval.needed,
+    query: retrieval.query ?? '',
+    includeSamples: Boolean(retrieval.includeSamples),
+  };
 }
 
 // 报告内追问：只按本人所有权装配历史上下文，撤销生成权限不影响追问；
@@ -583,6 +592,7 @@ async function runReportFollowup(
   state: ExecutionState,
   reportId: string,
   question: string,
+  retrievalPlan?: QaRetrievalPlan,
 ): Promise<ChatDecision> {
   const reportContext = await deps.loadReportFollowupContext(input.userId, reportId);
   if (!reportContext) return reply(REPORT_FOLLOWUP_NOT_FOUND_MESSAGE, state);
@@ -591,6 +601,7 @@ async function runReportFollowup(
     ...(input.conversationId ? { conversationId: input.conversationId } : {}),
     question,
     ...(reportContext ? { reportContext } : {}),
+    ...(retrievalPlan ? { retrievalPlan } : {}),
   });
   return qaReply(result, state);
 }
@@ -604,6 +615,7 @@ function qaReply(result: QaResult, state: ExecutionState): ChatDecision {
       qa: {
         kind: result.kind,
         claims: result.claims,
+        ...(result.presentation ? { presentation: result.presentation } : {}),
       },
     },
   });
@@ -1049,12 +1061,7 @@ async function runMemory(
     }, `要删除这条记忆吗？\n“${target.content.slice(0, 50)}”\n删除后不可恢复；你的作文与报告不受影响。回复“确认”删除，或“取消”。`);
   }
 
-  // clear
-  return requestConfirmation(input, state, deps, now, {
-    type: 'clear_memories',
-    scope: 'all',
-    targetLabel: '全部学习记忆',
-  }, '要清除全部学习记忆吗？这不会影响你的作文、报告和对话。回复“确认”清除，或“取消”。');
+  return reply('如需移除学习记忆，请在学习记忆管理中逐条删除。', state);
 }
 
 function normalizeMemoryText(text: string): string {
@@ -1115,9 +1122,6 @@ async function executeConfirmation(
         await deps.deleteMemory(input.userId, pending.targetId!);
         if (state.context.currentObject?.id === pending.targetId) state.context.currentObject = null;
         return reply('已删除该条记忆。', state);
-      case 'clear_memories':
-        await deps.clearMemories(input.userId, { scope: (pending.scope as MemoryClearScope) ?? 'all', confirm: true });
-        return reply('已清除全部学习记忆。你的作文与报告未受影响。', state);
       case 'delete_essay':
         await deps.deleteEssay(input.userId, pending.targetId!);
         if (state.context.currentObject?.id === pending.targetId) state.context.currentObject = null;

@@ -41,9 +41,11 @@ test('隐私政策公开可访问并写清真实数据流、供应商与删除�
   await expect(page.getByRole('cell', { name: '对话与消息' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '支付记录' })).toHaveCount(0);
   await expect(page.getByRole('cell', { name: '历史订单记录（如有）' })).toBeVisible();
-  await expect(page.getByText(/账号邮箱、作文与改写记录、报告，以及历史订单记录（如有）/)).toBeVisible();
-  await expect(page.getByText(/导出文件不包含免费答疑或报告追问的对话与消息/)).toBeVisible();
-  await expect(page.getByText(/改写记录与对话数据/)).toHaveCount(0);
+  await expect(page.getByText('可在学习记忆中修改或逐条删除')).toBeVisible();
+  await expect(page.getByText(/在学习记忆管理中修改或逐条删除学习记忆/)).toBeVisible();
+  await expect(page.getByText(/账号数据导出时提供历史订单/)).toHaveCount(0);
+  await expect(page.getByText(/在账户菜单中导出/)).toHaveCount(0);
+  await expect(page.getByText(/导出文件不包含/)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '机构试点账号与权限' })).toBeVisible();
   // 模型/OCR/云服务供应商
   await expect(page.getByText('DeepSeek', { exact: false }).first()).toBeVisible();
@@ -104,6 +106,10 @@ test('既有用户看到新版本同意条且无退款入口，重新同意后�
     await expect(gate.getByRole('link', { name: '隐私政策' })).toHaveAttribute('href', '/privacy');
     await expect(gate.getByRole('link', { name: '退款规则' })).toHaveCount(0);
     await expect(gate.locator('a[href="/refunds"]')).toHaveCount(0);
+    // 提示条位于主内容区顶部，不再挤在顶部导航与工作区之间；折叠按钮留在侧边栏头部。
+    await expect(page.locator('.chat-main > .consent-gate')).toBeVisible();
+    await expect(page.locator('.chat-body > .conversation-sidebar .chat-sidebar-topbar button')).toBeVisible();
+    await expect(gate.getByRole('button', { name: '关闭条款更新提示' })).toBeVisible();
     await gate.getByRole('button', { name: '我已阅读并同意' }).click();
     await expect(gate).toBeHidden();
 
@@ -116,31 +122,27 @@ test('既有用户看到新版本同意条且无退款入口，重新同意后�
   }
 });
 
-test('用户菜单导出本人数据为可读 JSON', async ({ page }) => {
+test('用户菜单不再提供清除课程记忆或导出数据入口', async ({ page }) => {
   const { createStudent, deleteStudent, login, adminClient } = await import('./helpers');
   const student = await createStudent();
   try {
     const admin = adminClient();
-    const { data: essay, error: essayError } = await admin.from('essays').insert({
-      user_id: student.id, course: 'language_literature', level: 'SL', assessment_type: 'paper2', title: '导出流程作文',
-    }).select('id').single();
-    expect(essayError).toBeNull();
-    const { error: revisionError } = await admin.from('essay_revisions').insert({
-      essay_id: essay!.id, user_id: student.id, revision_number: 1, input: { content: '导出正文'.repeat(30) }, origin: 'submitted',
+    const { error: memoryError } = await admin.from('learning_memories').insert({
+      user_id: student.id, kind: 'explicit', category: 'preference', content: '我的默认级别是 HL',
     });
-    expect(revisionError).toBeNull();
+    expect(memoryError).toBeNull();
 
     await login(page, student.email, student.password);
     await page.getByRole('button', { name: '账户菜单' }).click();
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: '导出我的数据' }).click();
-    const download = await downloadPromise;
-    const path = await download.path();
-    const { readFileSync } = await import('node:fs');
-    const payload = JSON.parse(readFileSync(path, 'utf8'));
-    expect(payload.account.email).toBe(student.email);
-    expect(payload.essays.some((item: { title: string }) => item.title === '导出流程作文')).toBe(true);
-    expect(payload.orders).toEqual([]);
+    const panel = page.locator('.user-menu-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('button', { name: '清除此课程学习记忆' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '导出我的数据' })).toHaveCount(0);
+    await expect(panel).not.toContainText('正在准备导出');
+    const { count, error: countError } = await admin.from('learning_memories')
+      .select('id', { count: 'exact', head: true }).eq('user_id', student.id);
+    expect(countError).toBeNull();
+    expect(count).toBe(1);
   } finally {
     await deleteStudent(student.id);
   }

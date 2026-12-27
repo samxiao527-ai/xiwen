@@ -12,10 +12,10 @@ const DATA_FLOWS: Array<{ data: string; purpose: string; retention: string }> = 
   { data: '账号信息（邮箱地址）', purpose: '创建账号、完成邮箱验证与密码登录', retention: '账号存续期间；注销账号后删除' },
   { data: '作文与修订（含草稿）', purpose: '生成 AI 批改报告、逐段反馈与改写对比', retention: '你删除对应作文或注销账号前保留' },
   { data: '报告', purpose: '展示评分、评语与出处，支持报告内追问', retention: '你删除对应作文或注销账号前保留' },
-  { data: '历史订单记录（如有）', purpose: '账号数据导出时提供历史订单的项目、金额、币种、状态、渠道与时间；不用于当前机构试点权限判定', retention: '账号存续期间；注销账号后删除' },
+  { data: '历史订单记录（如有）', purpose: '留存历史订单记录；不用于当前机构试点权限判定', retention: '账号存续期间；注销账号后删除' },
   { data: '对话与消息', purpose: '免费答疑与报告追问的上下文；免费答疑每日限 5 次', retention: '你删除或注销账号前保留' },
   { data: '上传附件的提取文字', purpose: '识别题目与原文以提供反馈；原始文件不作留存，仅保存提取出的文字', retention: '你删除或注销账号前保留' },
-  { data: '学习记忆', purpose: '让反馈贴合你的写作特点；可随时在账户菜单单独清除', retention: '你清除或注销账号前保留' },
+  { data: '学习记忆', purpose: '让反馈贴合你的写作特点；可在学习记忆中修改或逐条删除', retention: '你删除或注销账号前保留' },
   { data: '任务与用量记录', purpose: '批改与分析任务的执行、幂等与失败恢复；免费配额与成本核算', retention: '注销账号前保留' },
   { data: '同意记录', purpose: '保存你同意的条款版本与同意时间', retention: '注销账号后删除' },
   { data: '访问日志与 IP 地址', purpose: '安全限流与滥用防护', retention: '限流计数按时间窗口滚动参与判定；历史记录仅用于安全审计，不用于其他用途' },
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="机构试点账号与权限">
-        <p>机构试点账号的详细报告权限由机构开通，系统使用账号信息核验权限。免费答疑沿用每日配额；撤销详细报告生成权限不会删除历史学习记录，作文、报告、对话和导出数据仍按上表规则保存，直至你删除对应内容或注销账号。</p>
+        <p>机构试点账号的详细报告权限由机构开通，系统使用账号信息核验权限。免费答疑沿用每日配额；撤销详细报告生成权限不会删除历史学习记录，作文、报告和对话仍按上表规则保存，直至你删除对应内容或注销账号。</p>
       </LegalSection>
 
       <LegalSection title="数据处理供应商">
@@ -67,8 +67,7 @@ export default function PrivacyPage() {
       <LegalSection title="你的权利与删除渠道">
         <ul className="list-disc pl-6">
           <li>在作文列表中删除单篇作文及其报告。</li>
-          <li>在账户菜单中清除学习档案、学习记忆。</li>
-          <li>在账户菜单中导出你的账号邮箱、作文与改写记录、报告，以及历史订单记录（如有）；导出文件不包含免费答疑或报告追问的对话与消息。</li>
+          <li>在学习记忆管理中修改或逐条删除学习记忆；在对话中清除学习档案。</li>
           <li>
             <a className="underline underline-offset-4" href="#account-deletion">注销账号</a>
             ：在账户菜单中二次确认后注销；注销将删除作文、版本、报告、对话、附件、学习记忆与草稿，并解除账号与机构试点权限的关联。

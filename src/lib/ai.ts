@@ -7,6 +7,13 @@ import { aiEssayObservationSchema } from '@/lib/analysis/schema';
 import { ANALYSIS_SYSTEM_PROMPT } from '@/lib/analysis/prompt';
 import { chatIntentCandidateSchema } from '@/lib/chat/schema';
 import { CHAT_INTENT_SYSTEM_PROMPT } from '@/lib/chat/prompt';
+import {
+  buildGuidingQuestionPrompt,
+  GUIDING_QUESTION_SYSTEM_PROMPT,
+  guidingQuestionOutputSchema,
+  resolveGuidingQuestionOutput,
+} from '@/lib/grading/guiding-question';
+import type { GuidingQuestionStatus, MaterialPurpose } from '@/lib/grading/materials';
 import { serverErrorMetadata } from '@/lib/ui-errors';
 
 // 所有生成模型统一走 DeepSeek；embedding 由 knowledge/embeddings.ts 独立配置。
@@ -112,6 +119,11 @@ export function getChatIntentModelId(): string {
   return process.env.INTENT_MODEL ?? 'deepseek-flash';
 }
 
+// 材料引导题提取属于轻量结构化抽取，默认沿用意图识别的小模型，可单独覆盖。
+export function getMaterialExtractionModelId(): string {
+  return process.env.MATERIAL_EXTRACTION_MODEL ?? getChatIntentModelId();
+}
+
 // 图片 OCR 使用 DeepSeek 视觉模型；可透过 VISION_MODEL 覆盖。
 // deepseek-v4-flash-vision-exp 已退役并路由到 V4.1 Flash；deepseek-flash（V4.1 Flash）为原生多模态正式版。
 export function getVisionModelId(): string {
@@ -153,6 +165,36 @@ async function extractTextWithDeepSeek(imageBytes: Uint8Array, mediaType: string
 
 export async function extractTextFromImage(imageBytes: Uint8Array, mediaType: string): Promise<string> {
   return extractTextWithDeepSeek(imageBytes, mediaType);
+}
+
+/**
+ * 从上传文档抽取出的文字中提取引导题。
+ * 模型异常不应阻断上传：返回 unavailable，由前端提示用户手动填写。
+ */
+export async function extractGuidingQuestionFromText(
+  text: string,
+  purpose: MaterialPurpose,
+): Promise<{ guidingQuestion: string | null; status: GuidingQuestionStatus }> {
+  const modelId = getMaterialExtractionModelId();
+  try {
+    const { output } = await loggedModelCall(modelId, () => generateText({
+      model: deepseek(modelId),
+      output: Output.object({ schema: guidingQuestionOutputSchema }),
+      system: GUIDING_QUESTION_SYSTEM_PROMPT,
+      prompt: buildGuidingQuestionPrompt(text, purpose),
+      temperature: 0,
+      providerOptions: {
+        deepseek: {
+          thinking: { type: 'disabled' },
+        },
+      },
+      abortSignal: AbortSignal.timeout(30_000),
+    }));
+    return resolveGuidingQuestionOutput(output);
+  } catch (error) {
+    console.warn('[materials] 引导题提取失败:', serverErrorMetadata(error));
+    return { guidingQuestion: null, status: 'unavailable' };
+  }
 }
 
 // 只有作文正文（缺被分析原文／引导题）时的对话内快速评估：

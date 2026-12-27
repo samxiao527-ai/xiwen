@@ -67,7 +67,6 @@ const mocks = vi.hoisted(() => {
     answerQuestion: vi.fn(),
     modelUsage: vi.fn(),
     tryListMemories: vi.fn(),
-    clearMemories: vi.fn(),
     deleteMemory: vi.fn(),
     tryUpsertExplicitMemory: vi.fn(),
     findConversationIdByClientRequest: vi.fn(),
@@ -138,7 +137,6 @@ vi.mock('@/lib/qa/service', () => ({
 }));
 vi.mock('@/lib/memory/service', () => ({
   tryListMemories: mocks.tryListMemories,
-  clearMemories: mocks.clearMemories,
   deleteMemory: mocks.deleteMemory,
   tryUpsertExplicitMemory: mocks.tryUpsertExplicitMemory,
 }));

@@ -21,6 +21,7 @@ import { beginUsageCall, commitFreeQaUsage, recordUsageCost, releaseFreeQaReserv
 import { FreeQaDeniedError, type FreeQaReservation } from '@/lib/usage/types';
 import { CHAT_NDJSON_MEDIA_TYPE, type ChatEventSink } from '@/lib/chat/events';
 import { createChatEventResponse } from '@/lib/chat/stream';
+import { attachReplyTrace, createReplyTraceRecorder } from '@/lib/chat/reply-trace';
 
 export const maxDuration = 300;
 
@@ -171,9 +172,15 @@ async function executeReportReflection(
   });
 }
 
-async function executeChatRequest(request: Request, emit: ChatEventSink): Promise<Response> {
+async function executeChatRequest(request: Request, rawEmit: ChatEventSink): Promise<Response> {
   const admin = createSupabaseAdminClient();
   let reservation: FreeQaReservation | null = null;
+  // 记录真实状态事件的起止时间，随最终答疑消息保存，供回复区展示可回看的思考过程。
+  const trace = createReplyTraceRecorder();
+  const emit: ChatEventSink = async (event) => {
+    if (event.type === 'status') trace.record(event);
+    await rawEmit(event);
+  };
   try {
     const user = await requireUser();
     const raw = await parseJsonBody(request);
@@ -247,7 +254,13 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
           throw new FreeQaDeniedError('requires_report', '附件批改和逐段反馈需要生成详细报告。');
         }
         // 权限边界只信任用户原始输入，不信任意图模型改写出的 questionText。
-        const rawQaInput = { userId: user.id, conversationId: conversation.id, question: body.content, clientRequestId: body.clientRequestId };
+        const rawQaInput = {
+          userId: user.id,
+          conversationId: conversation.id,
+          question: body.content,
+          clientRequestId: body.clientRequestId,
+          ...(input.retrievalPlan ? { retrievalPlan: input.retrievalPlan } : {}),
+        };
         const validated = qaInputSchema.parse(rawQaInput);
         // 报告内追问：reportContext 由协调器在权益校验后装配；不占用免费答疑配额，也不受免费输出护栏限制。
         if (input.reportContext) {
@@ -314,13 +327,14 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
       },
     });
 
+    const tracedDecision = attachReplyTrace(decision, trace.snapshot());
     const saved = await saveChatTurn(admin, {
       userId: user.id,
       conversationId: conversation.id,
       content: body.content,
       clientRequestId: body.clientRequestId,
       attachments: body.attachments ?? [],
-      decision,
+      decision: tracedDecision,
     });
 
     return Response.json({
@@ -328,9 +342,9 @@ async function executeChatRequest(request: Request, emit: ChatEventSink): Promis
       userMessageId: saved.userMessageId,
       assistantMessageId: saved.assistantMessageId,
       replayed: saved.replayed,
-      decision,
-      message: decision.message,
-      warning: decision.warning ?? null,
+      decision: tracedDecision,
+      message: tracedDecision.message,
+      warning: tracedDecision.warning ?? null,
     });
   } catch (error) {
     if (reservation) await safelyReleaseFreeQaReservation(reservation, error instanceof Error ? error.message : 'request_failed');

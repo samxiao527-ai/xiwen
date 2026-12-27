@@ -157,7 +157,7 @@ test.describe('学习记忆管理', () => {
     }
   });
 
-  test('全部清除需要双确认；清除记忆不动学习档案', async ({ page }) => {
+  test('学习记忆管理不再提供全部清除入口，已有记忆保持不变', async ({ page }) => {
     const student = await createStudent();
     try {
       await login(page, student.email, student.password);
@@ -169,20 +169,12 @@ test.describe('学习记忆管理', () => {
       });
       await page.goto(`/chat?c=${conversationId}`);
 
-      // 第一步：仅展开确认区，记忆仍在。
-      await page.getByRole('button', { name: '全部清除' }).click();
-      await expect(page.locator('.memory-clear-confirm')).toBeVisible();
       await expect(page.locator('.memory-manager .memory-item')).toHaveCount(3);
-
-      // 第二步：显式确认后才真正清除。
-      await page.locator('.memory-clear-confirm').getByRole('button', { name: '确认清除全部记忆' }).click();
-      await expect(page.locator('.memory-empty')).toContainText('学习记忆已清空');
+      await expect(page.locator('.memory-manager').getByRole('button', { name: '全部清除' })).toHaveCount(0);
+      await expect(page.locator('.memory-manager').getByRole('button', { name: '确认清除全部记忆' })).toHaveCount(0);
+      await expect(page.locator('.memory-clear-area, .memory-clear-confirm')).toHaveCount(0);
       const { count } = await adminClient().from('learning_memories').select('id', { count: 'exact', head: true }).eq('user_id', student.id);
-      expect(count).toBe(0);
-
-      // 档案（作文/报告）不受影响。
-      await page.goto(`/reports/${fixture.reportId}`);
-      await expect(page.getByRole('heading', { name: '24 / 30' })).toBeVisible();
+      expect(count).toBe(3);
     } finally {
       await deleteStudent(student.id);
     }

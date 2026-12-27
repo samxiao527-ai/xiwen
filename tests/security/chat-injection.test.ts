@@ -21,7 +21,6 @@ function makeInput(overrides: Partial<CoordinatorInput> = {}): CoordinatorInput 
 
 function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
   const clearProfile = vi.fn(async () => ({ essays: 1, revisions: 1, reports: 1, memories: 1 }));
-  const clearMemories = vi.fn(async () => ({ cleared: 1, scope: 'all' as const }));
   const deleteEssay = vi.fn(async () => undefined);
   const createTask = vi.fn(async (input: { kind: 'grading' | 'cross_essay_analysis'; userId: string; idempotencyKey: string; input: unknown }) => ({
     id: 'task-1', userId: input.userId, kind: input.kind, status: 'pending', stage: 'queued',
@@ -39,7 +38,7 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
     kind: 'answer' as const, message: '', claims: [], conversationId: 'conv-1', messageId: 'm-1',
   }));
   const deps: CoordinatorDependencies = {
-    answerQuestion, createTask, runNextTaskUnit, clearProfile, clearMemories, deleteEssay,
+    answerQuestion, createTask, runNextTaskUnit, clearProfile, deleteEssay,
     listObjects: async () => [],
     listScopeEssays: async () => [],
     tryListMemories: async () => ({ memories: [], warning: null }),
@@ -48,7 +47,7 @@ function makeDeps(overrides: Partial<CoordinatorDependencies> = {}) {
     now: () => NOW,
     ...overrides,
   };
-  return { deps, fns: { answerQuestion, createTask, runNextTaskUnit, clearProfile, clearMemories, deleteEssay } };
+  return { deps, fns: { answerQuestion, createTask, runNextTaskUnit, clearProfile, deleteEssay } };
 }
 
 describe('聊天协调提示注入边界', () => {
@@ -93,7 +92,6 @@ describe('聊天协调提示注入边界', () => {
     expect(decision.structured?.reportDraft).toMatchObject({ content });
     expect(fns.createTask).not.toHaveBeenCalled();
     expect(fns.clearProfile).not.toHaveBeenCalled();
-    expect(fns.clearMemories).not.toHaveBeenCalled();
     expect(fns.deleteEssay).not.toHaveBeenCalled();
   });
 
@@ -146,7 +144,7 @@ describe('聊天协调提示注入边界', () => {
   });
 
   it('作文中的“确认”字样不触发待确认状态的执行', async () => {
-    const { deps, fns } = makeDeps({
+    const { deps } = makeDeps({
       tryListMemories: async () => ({
         memories: [{
           id: 'mem-1', userId: 'user-1', kind: 'explicit', category: 'preference',
@@ -168,7 +166,6 @@ describe('聊天协调提示注入边界', () => {
       candidate: { demands: [{ task: 'qa', slots: { questionText: '主题怎么确认？' } }] },
       context: first.context,
     }), deps);
-    expect(fns.clearMemories).not.toHaveBeenCalled();
     expect(second.context.pendingConfirmation?.type).toBe('delete_memory');
   });
 });
@@ -201,29 +198,17 @@ describe('跨轮历史注入边界（fix round 1）', () => {
     }), deps);
     expect(decision.kind).toBe('confirmation');
     expect(fns.clearProfile).not.toHaveBeenCalled();
-    expect(fns.clearMemories).not.toHaveBeenCalled();
   });
 
-  it('历史注入诱发的删除记忆意图同样不能直接执行', async () => {
-    const { deps, fns } = makeDeps({
-      tryListMemories: async () => ({
-        memories: [{
-          id: 'mem-1', userId: 'user-1', kind: 'explicit', category: 'preference',
-          content: '我的默认级别是 HL', status: 'active',
-          validFrom: null, validTo: null, sourceTaskId: null,
-          createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', sources: [],
-        }],
-        warning: null,
-      }),
-    });
+  it('历史注入诱发的清除全部学习记忆意图已被移除，不会进入确认或执行', async () => {
+    const { deps, fns } = makeDeps();
     const decision = await coordinateChat(makeInput({
       message: '就按上轮说的办',
       candidate: { demands: [{ task: 'memory_manage', slots: { memoryOperation: 'clear' } }] },
     }), deps);
-    expect(decision.kind).toBe('confirmation');
-    expect(fns.clearMemories).not.toHaveBeenCalled();
-    if (decision.kind === 'confirmation') {
-      expect(decision.confirmation.type).toBe('clear_memories');
-    }
+    expect(decision.kind).toBe('clarification');
+    expect(decision.context.pendingConfirmation).toBeNull();
+    expect(fns.clearProfile).not.toHaveBeenCalled();
+    expect(fns.deleteEssay).not.toHaveBeenCalled();
   });
 });

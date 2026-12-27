@@ -1,11 +1,12 @@
 import mammoth from 'mammoth';
-import { extractText, getDocumentProxy } from 'unpdf';
+import { extractText, getDocumentProxy, renderPageAsImage } from 'unpdf';
 import { extractTextFromImage } from '@/lib/ai';
 import { getUploadValidationError, MAX_EXTRACTED_TEXT_LENGTH } from '@/lib/upload-rules';
 
 type BinaryKind = 'png' | 'jpg' | 'gif' | 'webp' | 'pdf' | 'zip';
 
 const INVALID_TEXT_ERROR = '文本编码无法识别或文件已损坏，请另存为 UTF-8、UTF-16 或 GBK/GB18030 后重试';
+const MAX_SCANNED_PDF_OCR_PAGES = 10;
 
 export function validateUpload(file: File): void {
   const error = getUploadValidationError(file);
@@ -152,6 +153,45 @@ function emptyExtractionMessage(extension: string): string {
   return '未读取到文字；请换一张清晰的图片、检查是否为空图，或直接粘贴作文正文';
 }
 
+/**
+ * 扫描版 PDF 没有文字层：把每页渲染成图片后交给视觉模型 OCR。
+ * 渲染依赖 @napi-rs/canvas（unpdf 的可选 peer）；测试环境未提供渲染器时返回空串，
+ * 由调用方沿用“PDF 可能是扫描件”的行动指引。
+ */
+async function ocrScannedPdf(pdf: Awaited<ReturnType<typeof getDocumentProxy>>): Promise<string> {
+  if (typeof renderPageAsImage !== 'function') return '';
+  if (pdf.numPages > MAX_SCANNED_PDF_OCR_PAGES) {
+    throw new Error(`PDF 为扫描件且超过 ${MAX_SCANNED_PDF_OCR_PAGES} 页，请拆分后上传，或直接上传清晰的页面图片`);
+  }
+  const pages: string[] = [];
+  let renderedAny = false;
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    let imageBytes: Uint8Array;
+    try {
+      imageBytes = await renderPageAsImage(pdf, pageNumber, {
+        scale: 1.6,
+        format: 'jpeg',
+        quality: 0.9,
+        canvasImport: () => import('@napi-rs/canvas'),
+      });
+    } catch (error) {
+      console.warn('[uploads] 扫描版 PDF 页面渲染失败:', error instanceof Error ? error.message : String(error));
+      if (!renderedAny) return '';
+      break;
+    }
+    if (!imageBytes || imageBytes.byteLength === 0) continue;
+    renderedAny = true;
+    let pageText: string;
+    try {
+      pageText = await extractTextFromImage(imageBytes, 'image/jpeg');
+    } catch {
+      throw new Error('扫描版 PDF 的文字识别暂时失败，请稍后重试，或将页面截图后上传图片');
+    }
+    if (pageText.trim()) pages.push(pageText.trim());
+  }
+  return pages.join('\n\n');
+}
+
 export async function extractUploadedText(file: File): Promise<string> {
   validateUpload(file);
   const extension = file.name.split('.').pop()!.toLowerCase();
@@ -172,6 +212,7 @@ export async function extractUploadedText(file: File): Promise<string> {
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('PDF 读取超时，请粘贴作文正文')), 10_000)),
     ]);
     text = Array.isArray(result.text) ? result.text.join('\n\n') : result.text;
+    if (!text.trim()) text = await ocrScannedPdf(pdf);
   } else {
     const mediaType = file.type || `image/${extension === 'jpg' ? 'jpeg' : extension}`;
     text = await extractTextFromImage(bytes, mediaType);

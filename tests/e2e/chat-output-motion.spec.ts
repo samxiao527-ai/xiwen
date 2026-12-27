@@ -114,7 +114,7 @@ test.describe('聊天输出动效', () => {
     await expect(matrix).toHaveCount(0);
   });
 
-  test('正常模式的新回复直接完整显示，无逐字输出光标', async ({ page }) => {
+  test('正常模式的新回复逐字渐显并带流式光标，输出结束后完整呈现', async ({ page }) => {
     const content = '这是一段用于检查输出节奏的长回复。'.repeat(12);
     await page.route('**/api/chat', async (route) => {
       await route.fulfill({
@@ -132,15 +132,70 @@ test.describe('聊天输出动效', () => {
     await page.goto('/chat');
     const input = page.getByLabel('输入消息');
     await input.focus();
-    await expect(page.locator('.chat-composer')).toHaveCSS('box-shadow', 'rgba(15, 23, 42, 0.04) 0px 0px 0px 3px, rgba(15, 23, 42, 0.06) 0px 8px 28px 0px');
-    await expect(page.locator('.chat-composer')).toHaveCSS('border-color', 'rgb(217, 215, 210)');
+    await expect(page.locator('.chat-composer')).toHaveCSS('box-shadow', 'rgba(99, 102, 241, 0.07) 0px 0px 0px 4px, rgba(15, 23, 42, 0.08) 0px 10px 30px 0px');
+    await expect(page.locator('.chat-composer')).toHaveCSS('border-color', 'rgb(203, 213, 225)');
     await expect(input).toHaveCSS('outline-style', 'none');
     await input.fill('测试正常输出动效');
     await page.getByRole('button', { name: '发送' }).click();
 
     const assistant = page.locator('.message-animated .assistant-content');
     await assistant.waitFor();
-    expect(await assistant.textContent()).toBe(content);
+    await expect(page.locator('.assistant-content.is-revealing .stream-cursor')).toBeVisible();
+    await expect(assistant).toHaveText(content, { timeout: 15_000 });
     await expect(page.locator('.stream-cursor')).toHaveCount(0);
+    await expect(page.locator('.assistant-content.is-revealing')).toHaveCount(0);
+  });
+
+  test('答疑回复展示真实思考过程：完成后收起为用时摘要，可展开回看阶段', async ({ page }) => {
+    const content = '先明确中心论点，再回到文本证据。';
+    await page.route('**/api/chat', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          conversationId: '11111111-2222-3333-4444-555555555555',
+          assistantMessageId: crypto.randomUUID(),
+          message: content,
+          decision: {
+            kind: 'reply',
+            message: content,
+            context: EMPTY_CONTEXT,
+            structured: {
+              qa: {
+                kind: 'answer',
+                claims: [{ text: content, citations: [] }],
+                trace: {
+                  version: 1,
+                  durationMs: 2100,
+                  steps: [
+                    { stage: 'understanding', state: 'completed', durationMs: 500 },
+                    { stage: 'generating', state: 'completed', durationMs: 1500 },
+                  ],
+                },
+              },
+            },
+          },
+        }),
+      });
+    });
+
+    await page.goto('/chat');
+    await page.getByLabel('输入消息').fill('作者意图怎么写？');
+    await page.getByRole('button', { name: '发送' }).click();
+
+    const thinking = page.locator('.message-assistant .assistant-thinking').last();
+    await expect(thinking).toContainText('已完成思考');
+    await expect(thinking).toContainText('用时 2.1 秒');
+    await expect(thinking.locator('.lucide-sparkles')).toHaveCount(0);
+    const toggle = thinking.locator('.assistant-thinking__toggle');
+    await expect(toggle.locator('.lucide-chevron-down')).toHaveCount(1);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(thinking.locator('.assistant-thinking__panel')).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(thinking.locator('.assistant-thinking__panel')).toBeVisible();
+    await expect(thinking).toContainText('已理解问题');
+    await expect(thinking).toContainText('回答已生成');
+    await expect(page.locator('.assistant-content')).toHaveText(content);
   });
 });

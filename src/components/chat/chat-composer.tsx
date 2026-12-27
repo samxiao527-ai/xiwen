@@ -1,14 +1,13 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ArrowUp, Plus, Square } from 'lucide-react';
+import { ArrowUp, BookOpenText, Paperclip, Sparkles, Square } from 'lucide-react';
 import type { ObjectPointer } from '@/lib/chat/schema';
 import { Button } from '@/components/ui/button';
-import { ComposerTooltip } from '@/components/ui/chat-primitives';
 import { AttachmentChip, type AttachmentChipState } from './attachment-chip';
 import { ContextBadge } from './context-badge';
 import { uploadText } from '@/lib/upload-text';
-import { getUploadValidationError, UPLOAD_ACCEPT } from '@/lib/upload-rules';
+import { getUploadValidationError } from '@/lib/upload-rules';
 import { toUserErrorMessage } from '@/lib/ui-errors';
 
 const MAX_ATTACHMENTS = 4;
@@ -34,13 +33,25 @@ export function readChatDraft(key: string): { text: string; attachments: Attachm
   return { text: '', attachments: [] };
 }
 
+function writeChatDraft(key: string, text: string, attachments: AttachmentChipState[]) {
+  try {
+    const ready = attachments
+      .filter((chip) => chip.status === 'ready')
+      .map(({ id, filename, mimeType, sizeBytes, text }) => ({ id, filename, mimeType, sizeBytes, text }));
+    sessionStorage.setItem(key, JSON.stringify({ text, attachments: ready }));
+  } catch {
+    // sessionStorage 不可用（如隐私模式）时静默降级，输入仍保留在内存中。
+  }
+}
+
 export type SendOutcome = 'landed' | 'diverted' | 'failed';
 
 export interface ChatComposerProps {
   conversationId?: string;
   currentObject: ObjectPointer | null;
   value: string;
-  onValueChange: (value: string) => void;
+  /** 第二个参数是草稿所属的会话键；缺省为当前会话。 */
+  onValueChange: (value: string, draftKey?: string) => void;
   draftReady: boolean;
   loading: boolean;
   /** Changes the textarea min-height between the landing and conversation layouts. */
@@ -52,6 +63,8 @@ export interface ChatComposerProps {
 export interface ChatComposerRef {
   addFiles: (fileList: FileList | null) => void;
   focus: () => void;
+  /** 失败后点击“重新生成”成功时，清掉仍与已发送内容一致的草稿。 */
+  clearIfMatches: (text: string, attachments: AttachmentChipState[]) => void;
 }
 
 export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(function ChatComposer({
@@ -69,19 +82,32 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   const [attachments, setAttachments] = useState<AttachmentChipState[]>(() => readChatDraft(draftKey).attachments);
   const [seenKey, setSeenKey] = useState(draftKey);
   const [uploadNotice, setUploadNotice] = useState('');
-  const [attachOpen, setAttachOpen] = useState(false);
   const [sendPressed, setSendPressed] = useState(false);
+  const [deepGrade, setDeepGrade] = useState(true);
+  const [useEvidence, setUseEvidence] = useState(false);
   const attachmentsRef = useRef(attachments);
+  const draftKeyRef = useRef(draftKey);
+  draftKeyRef.current = draftKey;
   const uploadControllers = useRef(new Map<string, AbortController>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const attachRef = useRef<HTMLDivElement>(null);
-  const attachButtonRef = useRef<HTMLButtonElement>(null);
   const lastCompositionEnd = useRef<number | null>(null);
 
   useImperativeHandle(ref, () => ({
     addFiles,
     focus: () => textareaRef.current?.focus(),
+    clearIfMatches: (text, sentAttachments) => {
+      if (value !== text) return;
+      const currentReady = attachmentsRef.current.filter((chip) => chip.status === 'ready');
+      const sentReady = sentAttachments.filter((chip) => chip.status === 'ready');
+      if (
+        currentReady.length !== sentReady.length
+        || currentReady.some((chip, index) => chip.id !== sentReady[index]?.id)
+      ) return;
+      onValueChange('', draftKey);
+      updateAttachments(() => []);
+      try { sessionStorage.removeItem(draftKey); } catch { /* 忽略 */ }
+    },
   }));
 
   // 对话切换在渲染期间同步附件草稿（文本草稿由工作区同步）。
@@ -102,24 +128,6 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   }, [draftKey]);
 
   useEffect(() => {
-    if (!attachOpen) return;
-    function onPointerDown(event: PointerEvent) {
-      if (!attachRef.current?.contains(event.target as Node)) setAttachOpen(false);
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      setAttachOpen(false);
-      attachButtonRef.current?.focus();
-    }
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [attachOpen]);
-
-  useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
@@ -129,14 +137,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   // 草稿按对话分键保存；成功的发送由提交处清除。
   useEffect(() => {
     if (!draftReady) return;
-    try {
-      const ready = attachments
-        .filter((chip) => chip.status === 'ready')
-        .map(({ id, filename, mimeType, sizeBytes, text }) => ({ id, filename, mimeType, sizeBytes, text }));
-      sessionStorage.setItem(draftKey, JSON.stringify({ text: value, attachments: ready }));
-    } catch {
-      // sessionStorage 不可用（如隐私模式）时静默降级，输入仍保留在内存中。
-    }
+    writeChatDraft(draftKey, value, attachments);
   }, [draftReady, draftKey, value, attachments]);
 
   const uploading = attachments.some((chip) => chip.status === 'uploading');
@@ -213,17 +214,34 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
     if (loading || uploading) return;
     const ready = attachments.filter((chip) => chip.status === 'ready');
     if (!value.trim() && ready.length === 0) return;
+    const submittedText = value;
+    const submittedAttachments = attachments;
+    const submittedDraftKey = draftKey;
 
     // 仅保留清晰的按压反馈，不让装饰动效打断输入。
     setSendPressed(true);
     window.setTimeout(() => setSendPressed(false), 120);
 
-    const outcome = await onSend(value, attachments);
-    // 只有响应落在发送时所属会话时才清空当前草稿；已切换或失败都保留输入。
-    if (outcome === 'landed') {
-      onValueChange('');
-      updateAttachments(() => []);
-      try { sessionStorage.removeItem(draftKey); } catch { /* 忽略 */ }
+    // 发送即清空输入框，不再等整轮回复结束；若发送失败，再恢复原文与附件。
+    onValueChange('', submittedDraftKey);
+    updateAttachments(() => []);
+    try { sessionStorage.removeItem(submittedDraftKey); } catch { /* 忽略 */ }
+
+    let outcome: SendOutcome = 'failed';
+    try {
+      outcome = await onSend(submittedText, submittedAttachments);
+    } catch {
+      outcome = 'failed';
+    }
+    if (outcome === 'failed') {
+      if (draftKeyRef.current === submittedDraftKey) {
+        onValueChange(submittedText, submittedDraftKey);
+        updateAttachments(() => submittedAttachments);
+      } else {
+        // 用户已切到其他会话：把失败原文写回原会话草稿，不污染当前会话。
+        writeChatDraft(submittedDraftKey, submittedText, submittedAttachments);
+        onValueChange(submittedText, submittedDraftKey);
+      }
     }
   }
 
@@ -249,6 +267,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
       ) : null}
       {uploadNotice ? <p className="composer-hint" role="status">{uploadNotice}</p> : null}
       <label htmlFor="chat-input" className="visually-hidden">输入消息</label>
+      <span id="chat-input-hint" className="visually-hidden">Enter 发送，Shift + Enter 换行</span>
       <textarea
         ref={textareaRef}
         id="chat-input"
@@ -258,6 +277,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
         maxLength={20_000}
         value={value}
         placeholder="输入问题，或粘贴作文、段落"
+        aria-describedby="chat-input-hint"
         onChange={(event) => onValueChange(event.target.value)}
         onCompositionEnd={(event) => { lastCompositionEnd.current = event.timeStamp; }}
         onKeyDown={(event) => {
@@ -269,26 +289,39 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
         }}
       />
       <div className="composer-row">
-        <div className="composer-attach-wrap" ref={attachRef}>
+        <div className="composer-modes" role="group" aria-label="回答方式">
           <button
-            ref={attachButtonRef}
+            type="button"
+            className="composer-mode"
+            aria-pressed={deepGrade}
+            title="按 IB 评分标准展开分析，并给出可执行的修改方向"
+            onClick={() => setDeepGrade((current) => !current)}
+          >
+            <Sparkles aria-hidden="true" />
+            <span>深度批改</span>
+          </button>
+          <button
+            type="button"
+            className="composer-mode"
+            aria-pressed={useEvidence}
+            title="优先引用作品原文或可核查的出处，并标注证据位置"
+            onClick={() => setUseEvidence((current) => !current)}
+          >
+            <BookOpenText aria-hidden="true" />
+            <span>作品证据</span>
+          </button>
+        </div>
+        <span className="composer-row-spacer" aria-hidden="true" />
+        <div className="composer-attach-wrap">
+          <button
             type="button"
             className="composer-attach"
             aria-label="附件"
-            aria-expanded={attachOpen}
-            aria-controls="composer-attach-popover"
-            onClick={() => setAttachOpen((current) => !current)}
+            onClick={() => fileRef.current?.click()}
             disabled={attachments.length >= MAX_ATTACHMENTS}
           >
-            <Plus size={18} strokeWidth={1.9} aria-hidden="true" />
+            <Paperclip size={16} strokeWidth={1.9} aria-hidden="true" />
           </button>
-          {attachOpen ? (
-            <div className="composer-attach-popover" id="composer-attach-popover" data-attach-popover>
-              <p>支持 TXT、MD、DOCX、PDF 与 JPG、PNG、GIF、WEBP 图片，单个最大 5 MiB。</p>
-              <p>也可以直接拖拽文件到对话区。</p>
-              <button type="button" className="attach-select" onClick={() => { setAttachOpen(false); fileRef.current?.click(); }}>选择文件</button>
-            </div>
-          ) : null}
         </div>
         <input
           ref={fileRef}
@@ -296,15 +329,8 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
           name="attachment"
           type="file"
           hidden
-          accept={UPLOAD_ACCEPT}
           multiple
-          onChange={(event) => {
-            addFiles(event.target.files);
-            event.target.value = '';
-          }}
         />
-        <span className="composer-row-spacer" aria-hidden="true" />
-        <ComposerTooltip label="Enter 发送 · Shift + Enter 换行" />
         {loading ? (
           <Button
             type="button"
@@ -320,7 +346,7 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
           </Button>
         ) : (
           <Button type="submit" className={`composer-send${sendPressed ? ' is-pressed' : ''}`} aria-label="发送" disabled={!canSend}>
-            <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
+            <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />
           </Button>
         )}
       </div>

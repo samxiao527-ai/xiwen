@@ -2,11 +2,9 @@ import 'server-only';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
   parseAnalyticMemoryInput,
-  parseClearMemoriesInput,
   parseExplicitMemoryInput,
   parseUpdateMemoryInput,
   type Memory,
-  type MemoryClearScope,
   type MemoryWarning,
 } from './schema';
 import {
@@ -128,16 +126,6 @@ export async function deleteMemory(
   const owned = await dependencies.store.getOwnedMemory(memoryId, userId);
   if (!owned) throw new MemoryNotFoundError();
   await dependencies.store.deleteMemory(memoryId, userId);
-}
-
-export async function clearMemories(
-  userId: string,
-  rawInput: unknown,
-  dependencies: MemoryDependencies = defaultDependencies(),
-): Promise<{ cleared: number; scope: MemoryClearScope }> {
-  const input = parseClearMemoriesInput(rawInput);
-  const cleared = await dependencies.store.clearMemories(userId, input.scope);
-  return { cleared, scope: input.scope };
 }
 
 export async function invalidateMemoriesForEssay(

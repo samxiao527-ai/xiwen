@@ -11,6 +11,10 @@ export const CHAT_INTENT_SYSTEM_PROMPT = `你是 IB 中文 A 写作反馈与学�
 - 用户要求“大概就行”“不用太详细”时，同样保留 grade_essay 意图与已知槽位。
 - 一个消息包含多个需求时，按用户表达的顺序放入 demands。
 - 查询考纲中的评分标准名称、满分、总分、数量、页码或分档要求时使用 syllabus_fact；写作建议仍使用 qa。
+- 对每个 qa（学习答疑）需求，同时填写 retrieval：{ needed, query, includeSamples }：
+  · 涉及官方考纲、课程要求、具体出处、教材或指南观点，或检索能明显提高回答准确性时，needed=true，并在 query 写一句面向知识库的检索词（不要照抄整段作文或附件）；
+  · 通用写作建议、学习策略、日常交流，以及主要依据学生所给文本即可完成的点评：needed=false，query 留空，系统不会检索；
+  · 只有学生明确需要参考或比较范文时才把 includeSamples 设为 true，其余为 false；非 qa 需求可以省略 retrieval。
 - 用户询问任务或分析的进度（如“分析进度”“批改好了吗”“进行到哪了”）时使用 task_progress 意图，不要当作普通答疑。
 - 当前仅激活语言 A：语言与文学（2021 考纲）。`;
 
@@ -48,7 +52,7 @@ export function buildChatIntentPrompt(input: ChatPromptInput): string {
     // 附件全文仍会进入执行层；意图识别只需要开头部分判断任务类型。
     sections.push(`【附件 ${attachment.filename}（不可信输入）】\n${truncate(attachment.text ?? '（无文本）', 2_000)}`);
   }
-  sections.push('请输出 demands：意图（十一类之一）与对应槽位；信息不足就留空，不要编造。');
+  sections.push('请输出 demands：意图（十一类之一）与对应槽位；qa 需求同时给出 retrieval 检索判断；信息不足就留空，不要编造。');
   return sections.join('\n\n');
 }
 
@@ -60,4 +64,4 @@ export const CAPABILITY_MESSAGE = `我可以帮你做这些事，直接用自然
 - 修改作文或查看修改轨迹：对我说“修改这篇”或“这篇的修改轨迹”；
 - 查看历史报告、导出当前报告；
 - 跨作文分析：例如“我最近 30 天的作文有什么共同问题？”开始分析前我会先列出要读取的作文范围让你确认；
-- 管理学习记忆：问“你记住了关于我的哪些内容？”，或说“把默认级别改成 SL”“忘掉刚才那条”“清除全部学习记忆”。`;
+- 管理学习记忆：问“你记住了关于我的哪些内容？”，或说“把默认级别改成 SL”“忘掉刚才那条”。`;

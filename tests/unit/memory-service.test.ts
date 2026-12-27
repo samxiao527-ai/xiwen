@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import type { AnalyticMemoryInput, ExplicitMemoryInput, Memory, MemoryClearScope, MemorySource } from '@/lib/memory/schema';
+import type { AnalyticMemoryInput, ExplicitMemoryInput, Memory, MemorySource } from '@/lib/memory/schema';
 import {
   createDbMemoryStore,
   MemoryConflictError,
@@ -9,7 +9,6 @@ import {
   type MemoryStore,
 } from '@/lib/memory/store';
 import {
-  clearMemories,
   createAnalyticMemory,
   deleteMemory,
   invalidateMemoriesForEssay,
@@ -121,16 +120,6 @@ function createFakeMemoryStore(): MemoryStore & { seedEssay(essayId: string, use
       if (!row || row.userId !== userId) throw new MemoryNotFoundError();
       rows.delete(memoryId);
       for (const [id, source] of sources) if (source.memoryId === memoryId) sources.delete(id);
-    },
-    async clearMemories(userId: string, scope: MemoryClearScope): Promise<number> {
-      let cleared = 0;
-      for (const [id, row] of rows) {
-        if (row.userId !== userId) continue;
-        if (scope !== 'all' && row.kind !== scope) continue;
-        rows.delete(id);
-        cleared += 1;
-      }
-      return cleared;
     },
     async replaceSources(
       memoryId: string,
@@ -270,17 +259,6 @@ describe('长期学习记忆服务', () => {
     await deleteMemory('user-1', analytic.id, depsOf(store));
     expect(await listMemories('user-1', { includeInvalid: true }, depsOf(store))).toHaveLength(0);
     expect(await store.listMemories('user-1', { includeInvalid: true })).toHaveLength(0);
-  });
-
-  it('全部清除必须显式指定范围', async () => {
-    const store = createFakeMemoryStore();
-    await upsertExplicitMemory('user-1', { category: 'preference', content: '偏好 A' }, depsOf(store));
-    await upsertExplicitMemory('user-1', { category: 'learning_track', content: '目标 B' }, depsOf(store));
-    await expect(clearMemories('user-1', { scope: 'everything' as never, confirm: true }, depsOf(store))).rejects.toBeInstanceOf(z.ZodError);
-    const partial = await clearMemories('user-1', { scope: 'explicit', confirm: true }, depsOf(store));
-    expect(partial).toEqual({ cleared: 2, scope: 'explicit' });
-    const rest = await clearMemories('user-1', { scope: 'all', confirm: true }, depsOf(store));
-    expect(rest.cleared).toBe(0);
   });
 
   it('跨对话读取：列表与用户绑定而不与单次对话绑定', async () => {

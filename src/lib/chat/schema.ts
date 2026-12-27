@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isoDateTimeSchema, MEMORY_CATEGORIES, type Memory, type MemoryWarning } from '@/lib/memory/schema';
 import type { Task } from '@/lib/tasks/schema';
+import { qaRetrievalPlanSchema } from '@/lib/qa/retrieval-plan';
 
 // 八类首版任务 + 能力介绍；内部识别，不作为固定模式按钮展示。
 export const CHAT_TASK_KINDS = [
@@ -18,7 +19,7 @@ export const CHAT_TASK_KINDS = [
 ] as const;
 export type ChatTaskKind = (typeof CHAT_TASK_KINDS)[number];
 
-export const MEMORY_OPERATION_KINDS = ['list', 'add', 'update', 'delete', 'clear'] as const;
+export const MEMORY_OPERATION_KINDS = ['list', 'add', 'update', 'delete'] as const;
 export type MemoryOperationKind = (typeof MEMORY_OPERATION_KINDS)[number];
 
 export const MANAGE_OPERATION_KINDS = [
@@ -32,7 +33,7 @@ export const MANAGE_OPERATION_KINDS = [
 ] as const;
 export type ManageOperationKind = (typeof MANAGE_OPERATION_KINDS)[number];
 
-export const CONFIRMATION_TYPES = ['delete_memory', 'clear_memories', 'delete_essay', 'clear_profile'] as const;
+export const CONFIRMATION_TYPES = ['delete_memory', 'delete_essay', 'clear_profile'] as const;
 export type ConfirmationType = (typeof CONFIRMATION_TYPES)[number];
 
 // 模型只产出意图与槽位候选：schema 内没有分数、对象标识或确认口令，
@@ -49,6 +50,8 @@ export const chatDemandSlotsSchema = z.object({
   works: z.array(z.string().max(200)).max(2).nullish(),
   content: z.string().max(30_000).nullish(),
   questionText: z.string().max(4_000).nullish(),
+  // 仅 qa 需求填写：生成前是否需要检索、检索词、是否显式需要范文。
+  retrieval: qaRetrievalPlanSchema.nullish(),
   paragraph: z.string().max(10_000).nullish(),
   days: z.number().int().min(1).max(366).nullish(),
   timeRange: z.object({ from: isoDateTimeSchema, to: isoDateTimeSchema }).nullish(),
@@ -93,7 +96,6 @@ export interface PendingConfirmation {
   type: ConfirmationType;
   targetId?: string;
   targetLabel: string;
-  scope?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -184,7 +186,6 @@ export interface ChatMemoryResultDecision extends DecisionBase {
   kind: 'memory_result';
   memories?: Memory[];
   memory?: Memory | null;
-  cleared?: number;
   savedDraft?: { essayId: string; revisionId: string };
 }
 

@@ -5,10 +5,11 @@ const mocks = vi.hoisted(() => ({
   getDocumentProxy: vi.fn(),
   extractPdf: vi.fn(),
   extractDocx: vi.fn(),
+  renderPageAsImage: vi.fn(),
 }));
 
 vi.mock('@/lib/ai', () => ({ extractTextFromImage: mocks.extractImage }));
-vi.mock('unpdf', () => ({ getDocumentProxy: mocks.getDocumentProxy, extractText: mocks.extractPdf }));
+vi.mock('unpdf', () => ({ getDocumentProxy: mocks.getDocumentProxy, extractText: mocks.extractPdf, renderPageAsImage: mocks.renderPageAsImage }));
 vi.mock('mammoth', () => ({ default: { extractRawText: mocks.extractDocx } }));
 
 import { extractUploadedText, validateUpload } from '@/lib/uploads';

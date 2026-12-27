@@ -23,5 +23,6 @@ export const config = {
     '/api/reports/:path*',
     '/api/drafts/:path*',
     '/api/uploads/:path*',
+    '/api/materials/:path*',
   ],
 };

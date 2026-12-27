@@ -7,7 +7,9 @@ import { FreeQaDeniedError } from '@/lib/usage/types';
 import { assertFreeQaAccess, assertFreeQaOutput } from './access';
 import { generateQaCandidate, type QaGenerationContext } from './generate';
 import { buildQaPrompt, buildReportFollowupPrompt, buildReportReflectionPrompt } from './prompt';
-import { qaCandidateSchema, qaInputSchema, type QaKnowledgeSearch, type QaModelGeneration, type QaResult, type QaUsage, type ReportFollowupContext, type ReportReflectionContext } from './schema';
+import { qaCandidateSchema, qaInputSchema, qaStructuredCandidateSchema, type QaKnowledgeSearch, type QaModelGeneration, type QaResult, type QaUsage, type ReportFollowupContext, type ReportReflectionContext } from './schema';
+import type { QaPresentation, QaPresentationBlock } from './presentation';
+import { defaultRetrievalPlan, type QaRetrievalPlan } from './retrieval-plan';
 import { saveQaResult } from './store';
 
 export const REFUSAL_MESSAGE = '暂时无法回答，请稍后重试';
@@ -27,8 +29,27 @@ const defaults: QaDependencies = {
   save: saveQaResult,
 };
 
+/** 校验新结构化候选的引用并展开为统一 claims + 可持久化的展示层级；格式不符返回 null 以回退旧 claims。 */
+function resolveStructuredAnswer(raw: unknown, allowed: KnowledgeChunk[]): { claims: QaResult['claims']; presentation: QaPresentation } | null {
+  const parsed = qaStructuredCandidateSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const resolve = (item: { text: string; citationIds: string[] }): QaPresentationBlock => ({
+    text: item.text,
+    citations: validateCitationIds(item.citationIds, allowed),
+  });
+  const summary = resolve(parsed.data.summary);
+  const keyPoints = parsed.data.keyPoints.map(resolve);
+  const sections = parsed.data.sections.map((section) => ({
+    heading: section.heading,
+    blocks: section.blocks.map(resolve),
+  }));
+  const claims = [summary, ...keyPoints, ...sections.flatMap((section) => section.blocks)]
+    .map(({ text, citations }) => ({ text, citations }));
+  return { claims, presentation: { summary, keyPoints, sections } };
+}
+
 export async function answerQuestion(
-  rawInput: { userId: string; conversationId?: string; question: string; paragraph?: string; clientRequestId?: string; reportContext?: ReportFollowupContext; reportReflectionContext?: ReportReflectionContext },
+  rawInput: { userId: string; conversationId?: string; question: string; paragraph?: string; clientRequestId?: string; reportContext?: ReportFollowupContext; reportReflectionContext?: ReportReflectionContext; retrievalPlan?: QaRetrievalPlan },
   dependencies: QaDependencies = defaults,
   context: QaGenerationContext = {},
 ): Promise<QaResult> {
@@ -44,9 +65,11 @@ export async function answerQuestion(
 
   const knowledge = new Map<string, KnowledgeChunk>();
   const samples = new Map<string, KnowledgeChunk>();
+  let retrievalAttempted = false;
   const search: QaKnowledgeSearch = async ({ query, includeSamples = false, assessmentType, limit = 6 }) => {
     const providerCallId = crypto.randomUUID();
     await context.onProviderCallStart?.({ providerCallId, kind: 'retrieval' });
+    retrievalAttempted = true;
     await context.onStage?.('retrieving', 'started');
     let retrieval: Awaited<ReturnType<QaDependencies['retrieve']>>;
     try {
@@ -90,6 +113,21 @@ export async function answerQuestion(
       }
     }
 
+    // 生成前先完成检索判断与真实检索：需要资料的问题先跑完 retrieving，再进入 generating。
+    // 报告反思只围绕已有报告与选中的原文，不触发知识库检索。
+    if (!reflectionContext && !retrievalAttempted) {
+      const fallbackPlan = defaultRetrievalPlan(input.question);
+      const plan = input.retrievalPlan ?? fallbackPlan;
+      if (plan.needed) {
+        const query = plan.query.trim() || input.question.trim().slice(0, 500);
+        // 学生明确提到范文/样例时始终带上范文检索开关，避免意图模型漏填导致该能力丢失。
+        await search({ query, includeSamples: plan.includeSamples || fallbackPlan.includeSamples });
+      }
+    }
+    const retrieved = retrievalAttempted
+      ? { knowledge: [...knowledge.values()], samples: [...samples.values()] }
+      : undefined;
+
     const generated = await dependencies.generate(
       reflectionContext
         ? buildReportReflectionPrompt(input.question, reflectionContext)
@@ -97,13 +135,35 @@ export async function answerQuestion(
           ? buildReportFollowupPrompt(input.question, reportContext)
           : buildQaPrompt(input.question),
       search,
-      context,
+      {
+        ...context,
+        responseFormat: reflectionContext ? 'legacy' : 'structured',
+        ...(retrieved ? { retrieved } : {}),
+      },
     );
     const wrapped = isModelGeneration(generated);
-    const candidate = qaCandidateSchema.parse(wrapped ? generated.candidate : generated);
-    if (reflectionContext) assertReflectionStructure(candidate.claims);
+    const rawCandidate = wrapped ? generated.candidate : generated;
     const usage = modelUsage(wrapped ? generated.usage : {}, Boolean(context.onProviderUsage));
     const allowed = [...knowledge.values(), ...samples.values()];
+
+    if (!reflectionContext) {
+      const structured = resolveStructuredAnswer(rawCandidate, allowed);
+      if (structured) {
+        if (!reportContext) assertFreeQaOutput(structured.claims);
+        guardGeneratedText(JSON.stringify(rawCandidate), [...samples.values()]);
+        return finish({
+          kind: 'answer',
+          message: '',
+          claims: structured.claims,
+          presentation: structured.presentation,
+          usage,
+        }, input, dependencies);
+      }
+    }
+
+    // 报告反思与旧 claims 候选（含降级/测试替身）沿用原路径，不生成层级展示。
+    const candidate = qaCandidateSchema.parse(rawCandidate);
+    if (reflectionContext) assertReflectionStructure(candidate.claims);
     const claims = candidate.claims.map((claim) => ({
       text: claim.text,
       citations: validateCitationIds(claim.citationIds, allowed),

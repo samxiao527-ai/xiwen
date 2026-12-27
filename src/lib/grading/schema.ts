@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { expectedPaper1Responses, type AssessmentType, type Level } from '@/lib/domain';
 import type { Citation } from '@/lib/knowledge/types';
+import { materialRefSchema } from './materials';
 
 const common = {
   course: z.literal('language_literature'),
@@ -12,6 +13,9 @@ const paper1ResponseSchema = z.object({
   sourceText: z.string().trim().min(10, '请提供被分析原文').max(30_000),
   guidingQuestion: z.string().trim().min(3, '请提供引导题').max(2_000),
   content: z.string().trim().min(20, '作文正文太短').max(30_000),
+  // 可选的原件引用：旧草稿、旧报告与对话交接没有这些字段。
+  sourceFile: materialRefSchema.optional(),
+  guidingFile: materialRefSchema.optional(),
 });
 
 export const gradingInputSchema = z.discriminatedUnion('assessmentType', [
@@ -31,6 +35,7 @@ export const gradingInputSchema = z.discriminatedUnion('assessmentType', [
     question: z.string().trim().min(3, '请提供所答题目').max(2_000),
     works: z.tuple([z.string().trim().min(1), z.string().trim().min(1)]).refine(([first, second]) => first !== second, '两部作品必须不同'),
     content: z.string().trim().min(20, '作文正文太短').max(30_000),
+    questionFile: materialRefSchema.optional(),
   }),
 ]);
 

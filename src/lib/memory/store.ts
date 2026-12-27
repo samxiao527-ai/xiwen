@@ -1,6 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Memory, MemoryCategory, MemoryClearScope, MemoryKind, MemorySource, MemoryStatus } from './schema';
+import type { Memory, MemoryCategory, MemoryKind, MemorySource, MemoryStatus } from './schema';
 
 export class MemoryNotFoundError extends Error {
   constructor() {
@@ -52,7 +52,6 @@ export interface MemoryStore {
   insertMemory(args: NewMemory): Promise<Memory>;
   updateMemory(memoryId: string, userId: string, patch: MemoryPatch, expectedUpdatedAt?: string): Promise<Memory>;
   deleteMemory(memoryId: string, userId: string): Promise<void>;
-  clearMemories(userId: string, scope: MemoryClearScope): Promise<number>;
   replaceSources(memoryId: string, userId: string, sources: NewMemorySource[]): Promise<MemorySource[]>;
   countOwnedEssays(userId: string, essayIds: string[]): Promise<number>;
   invalidateAnalyticForEssay(userId: string, essayId: string): Promise<number>;
@@ -232,14 +231,6 @@ export function createDbMemoryStore(admin: SupabaseClient): MemoryStore {
         .select('id');
       if (error) throw error;
       if (!data || data.length === 0) throw new MemoryNotFoundError();
-    },
-
-    async clearMemories(userId, scope) {
-      let query = admin.from('learning_memories').delete().eq('user_id', userId).select('id');
-      if (scope !== 'all') query = query.eq('kind', scope);
-      const { data, error } = await query;
-      if (error) throw error;
-      return (data ?? []).length;
     },
 
     async replaceSources(memoryId, userId, next) {

@@ -152,13 +152,14 @@ test.describe('DSH 风格侧栏与聊天界面', () => {
 
     const sendButton = page.locator('.chat-composer .button[type="submit"]');
     await expect(sendButton).toBeDisabled();
-    await expect(sendButton).toHaveCSS('background-color', 'rgb(236, 235, 232)');
+    await expect(sendButton).toHaveCSS('background-color', 'rgb(226, 232, 240)');
     await input.fill('作者意图怎么写？');
     await expect(sendButton).toBeEnabled();
-    await expectCssValue(page, '.chat-composer .button[type="submit"]', 'background-color', 'rgb(91 124 250)');
+    await expect(sendButton).toHaveCSS('background-color', 'rgb(99, 102, 241)');
 
-    await page.getByRole('button', { name: '快捷键说明' }).hover();
-    await expect(page.getByRole('tooltip')).toContainText('Enter 发送');
+    await expect(page.getByRole('button', { name: '快捷键说明' })).toHaveCount(0);
+    await expect(page.locator('#chat-input-hint')).toHaveText('Enter 发送，Shift + Enter 换行');
+    await expect(input).toHaveAttribute('aria-describedby', 'chat-input-hint');
     await page.getByRole('button', { name: '附件' }).click();
     await expect(page.locator('[data-attach-popover]')).toContainText('TXT、MD、DOCX、PDF');
     await expect(page.locator('[data-attach-popover]')).toContainText('拖拽文件');

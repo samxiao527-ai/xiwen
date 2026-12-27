@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answerQuestion, REFUSAL_MESSAGE, type QaDependencies } from '@/lib/qa/service';
-import { buildQaPrompt, buildReportFollowupPrompt, QA_SYSTEM_PROMPT } from '@/lib/qa/prompt';
+import { buildQaPrompt, buildReportFollowupPrompt, buildReportReflectionPrompt, QA_REFLECTION_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/qa/prompt';
 import type { KnowledgeChunk } from '@/lib/knowledge/types';
 
 const chunk: KnowledgeChunk = {
@@ -19,10 +19,7 @@ const save = vi.fn(async ({ conversationId }: { conversationId?: string }) => ({
 const base: QaDependencies = {
   retrieve: async () => ({ knowledge: [chunk], samples: [] }),
   fetchRubricChunks: async () => [],
-  generate: async (_prompt, search) => {
-    await search({ query: '作者选择' });
-    return validCandidate;
-  },
+  generate: async () => validCandidate,
   save,
 };
 
@@ -211,46 +208,54 @@ describe('Paper 1 学生反思答疑', () => {
 });
 
 describe('按需检索与出处', () => {
-  it('模型无需资料时直接回答，不访问资料库', async () => {
+  it('检索判断为无需资料时直接回答，不访问资料库、不发送检索阶段', async () => {
     const retrieve = vi.fn(base.retrieve);
     const generate = vi.fn(async () => commonSenseCandidate);
-    const result = await answerQuestion({ userId: 'u1', question: '作者意图一般有哪些呈现方式？' }, { ...base, retrieve, generate });
+    const onStage = vi.fn();
+    const result = await answerQuestion({
+      userId: 'u1',
+      question: '作者意图一般有哪些呈现方式？',
+      retrievalPlan: { needed: false, query: '', includeSamples: false },
+    }, { ...base, retrieve, generate }, { onStage });
     expect(retrieve).not.toHaveBeenCalled();
+    expect(onStage).not.toHaveBeenCalledWith('retrieving', 'started');
+    expect(generate).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ kind: 'answer', claims: [{ text: commonSenseCandidate.claims[0].text, citations: [] }] });
   });
 
-  it('模型请求资料时才检索，且不默认检索范文', async () => {
+  it('检索判断需要资料时，先完成检索再把资料交给生成，且不默认检索范文', async () => {
     const retrieve = vi.fn(base.retrieve);
-    const result = await answerQuestion({ userId: 'u1', question: '怎么分析作者选择？' }, { ...base, retrieve });
+    const result = await answerQuestion({
+      userId: 'u1',
+      question: '怎么分析作者选择？',
+      retrievalPlan: { needed: true, query: '作者选择', includeSamples: false },
+    }, { ...base, retrieve });
     expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ query: '作者选择', sampleLimit: 0 }));
     expect(result.claims[0].citations[0].chunkId).toBe('knowledge-1');
   });
 
+  it('检索判断缺失时保守地先按原问题检索一次', async () => {
+    const retrieve = vi.fn(base.retrieve);
+    await answerQuestion({ userId: 'u1', question: '怎么分析作者选择？' }, { ...base, retrieve });
+    expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ query: '怎么分析作者选择？', sampleLimit: 0 }));
+  });
+
   it('检索结果未覆盖问题时仍可基于常识回答', async () => {
-    const generate: QaDependencies['generate'] = async (_prompt, search) => {
-      await search({ query: '量子计算' });
-      return commonSenseCandidate;
-    };
+    const generate: QaDependencies['generate'] = async () => commonSenseCandidate;
     const result = await answerQuestion({ userId: 'u1', question: '量子计算如何工作？' }, { ...base, retrieve: async () => ({ knowledge: [], samples: [] }), generate });
     expect(result.kind).toBe('answer');
     expect(result.claims[0].citations).toHaveLength(0);
   });
 
   it('检索到资料但未实际采用时不生成引用', async () => {
-    const generate: QaDependencies['generate'] = async (_prompt, search) => {
-      await search({ query: '作者意图' });
-      return commonSenseCandidate;
-    };
+    const generate: QaDependencies['generate'] = async () => commonSenseCandidate;
     const result = await answerQuestion({ userId: 'u1', question: '怎么分析作者选择？' }, { ...base, generate });
     expect(result.kind).toBe('answer');
     expect(result.claims[0].citations).toHaveLength(0);
   });
 
   it('伪造引用时拒答', async () => {
-    const generate: QaDependencies['generate'] = async (_prompt, search) => {
-      await search({ query: '作者选择' });
-      return { claims: [{ text: '伪造出处结论', citationIds: ['missing'] }] };
-    };
+    const generate: QaDependencies['generate'] = async () => ({ claims: [{ text: '伪造出处结论', citationIds: ['missing'] }] });
     const forged = await answerQuestion({ userId: 'u1', question: '怎么分析作者选择？' }, { ...base, generate });
     expect(forged.message).toBe(REFUSAL_MESSAGE);
   });
@@ -264,11 +269,8 @@ describe('按需检索与出处', () => {
   it('只有明确请求范文时才检索范文，复制超过 25 字仍拒答', async () => {
     const sample: KnowledgeChunk = { ...chunk, id: 'sample-1', sourceId: 'sample-book', kind: 'sample', text: '这是一段不能被问答模型直接复制出来的完整范文内容，绝不能展示' };
     const retrieve = vi.fn<QaDependencies['retrieve']>(async ({ sampleLimit }) => ({ knowledge: [chunk], samples: sampleLimit ? [sample] : [] }));
-    const generate: QaDependencies['generate'] = async (_prompt, search) => {
-      await search({ query: '广告分析范文', includeSamples: true });
-      return { claims: [{ text: sample.text, citationIds: ['knowledge-1'] }] };
-    };
-    const result = await answerQuestion({ userId: 'u1', question: '怎么分析作者选择？' }, { ...base, retrieve, generate });
+    const generate: QaDependencies['generate'] = async () => ({ claims: [{ text: sample.text, citationIds: ['knowledge-1'] }] });
+    const result = await answerQuestion({ userId: 'u1', question: '广告分析范文有什么可借鉴的？' }, { ...base, retrieve, generate });
     expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ sampleLimit: 2 }));
     expect(result.kind).toBe('refusal');
   });
@@ -281,18 +283,35 @@ describe('按需检索与出处', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('只在实际检索时发送检索阶段', async () => {
-    const onStage = vi.fn();
-    await answerQuestion(
-      { userId: 'u1', question: '作者意图一般有哪些呈现方式？' },
-      { ...base, generate: async () => commonSenseCandidate },
-      { onStage },
-    );
-    expect(onStage).not.toHaveBeenCalledWith('retrieving', 'started');
+  it('需要资料时先完成真实检索再进入生成，并把检索结果交给生成阶段', async () => {
+    const events: string[] = [];
+    const result = await answerQuestion({
+      userId: 'u1',
+      question: '怎么分析作者选择？',
+      retrievalPlan: { needed: true, query: '作者选择', includeSamples: false },
+    }, {
+      ...base,
+      retrieve: async () => {
+        events.push('retrieve');
+        return { knowledge: [chunk], samples: [] };
+      },
+      generate: async (_prompt, _search, context) => {
+        events.push('generate');
+        expect(context?.retrieved?.knowledge.map((item) => item.id)).toEqual(['knowledge-1']);
+        return validCandidate;
+      },
+    }, {
+      onStage: async (stage, state) => { events.push(`stage:${stage}:${state}`); },
+    });
 
-    await answerQuestion({ userId: 'u1', question: '怎么分析作者选择？' }, base, { onStage });
-    expect(onStage).toHaveBeenCalledWith('retrieving', 'started');
-    expect(onStage).toHaveBeenCalledWith('retrieving', 'completed');
+    expect(result.kind).toBe('answer');
+    expect(result.claims[0].citations[0].chunkId).toBe('knowledge-1');
+    expect(events).toEqual([
+      'stage:retrieving:started',
+      'retrieve',
+      'stage:retrieving:completed',
+      'generate',
+    ]);
   });
 
   it('忽略旧模型候选中的思考摘要，不返回或保存 thinking', async () => {
@@ -320,18 +339,141 @@ describe('按需检索与出处', () => {
 });
 
 describe('答疑输出契约', () => {
-  it('系统提示与问题提示只要求 claims，不要求思考摘要', () => {
+  it('普通答疑要求显式 summary/keyPoints/sections 结构，报告反思仍保留两条 claims', () => {
     const questionPrompt = buildQaPrompt('作者意图怎么分析？');
     const followupPrompt = buildReportFollowupPrompt('这段建议怎么落实？', {
       title: '作文报告',
       essayText: '学生作文',
       report: { totalScore: 15 },
     });
+    const reflectionPrompt = buildReportReflectionPrompt('我觉得已经联系了人物疏离。', {
+      sourceText: '原文', guidingQuestion: '引导题', content: '学生稿',
+    });
 
-    for (const prompt of [QA_SYSTEM_PROMPT, questionPrompt, followupPrompt]) {
+    for (const prompt of [QA_SYSTEM_PROMPT, QA_REFLECTION_SYSTEM_PROMPT, questionPrompt, followupPrompt, reflectionPrompt]) {
       expect(prompt).not.toMatch(/thinking|思考摘要/);
     }
-    expect(questionPrompt).toContain('请输出 claims');
-    expect(followupPrompt).toContain('请输出 claims');
+    expect(questionPrompt).toContain('summary、keyPoints、sections');
+    expect(followupPrompt).toContain('summary、keyPoints、sections');
+    expect(QA_SYSTEM_PROMPT).toContain('summary');
+    expect(QA_SYSTEM_PROMPT).toContain('keyPoints');
+    expect(QA_SYSTEM_PROMPT).toContain('sections');
+    expect(QA_REFLECTION_SYSTEM_PROMPT).toContain('本任务只输出 claims');
+    expect(reflectionPrompt).toContain('请输出恰好两条 claims');
+  });
+
+  it('系统提示要求结构化 Markdown，并改为使用生成前已提供的检索资料', () => {
+    expect(QA_SYSTEM_PROMPT).toContain('结论先行');
+    expect(QA_SYSTEM_PROMPT).toContain('Markdown');
+    expect(QA_SYSTEM_PROMPT).toContain('小标题');
+    expect(QA_SYSTEM_PROMPT).toContain('检索资料');
+    expect(QA_SYSTEM_PROMPT).not.toContain('searchKnowledge');
+    expect(QA_SYSTEM_PROMPT).not.toContain('使用工具检索');
+  });
+});
+
+describe('显式结构化回答（摘要 + 要点 + 分节）', () => {
+  const structuredCandidate = {
+    summary: { text: '作者意图要先落到具体词句，再解释它怎样引导读者。', citationIds: ['knowledge-1'] },
+    keyPoints: [
+      { text: '先点明作者的选择或手法。', citationIds: [] },
+      { text: '再说明读者被引向什么感受或理解。', citationIds: [] },
+    ],
+    sections: [
+      {
+        heading: '可直接套用的段落骨架',
+        blocks: [
+          { text: '1. 点明手法\n2. 引用原文关键处\n3. 解释效果与意图', citationIds: [] },
+          { text: '不要只写“表达了作者的情感”，要回到具体字词。', citationIds: [] },
+        ],
+      },
+      {
+        heading: '一个例子',
+        blocks: [
+          { text: '作者反复写“冷”，把读者的注意力引向人物与城市的疏离。', citationIds: ['knowledge-1'] },
+        ],
+      },
+    ],
+  };
+
+  it('校验每条内容的引用，保留 claims 兼容结构并生成可持久化的 presentation', async () => {
+    let responseFormat: string | undefined;
+    const result = await answerQuestion(
+      { userId: 'u1', question: '作者意图怎么分析？', retrievalPlan: { needed: true, query: '作者选择', includeSamples: false } },
+      {
+        ...base,
+        generate: async (_prompt, _search, context) => {
+          responseFormat = context?.responseFormat;
+          return structuredCandidate;
+        },
+      },
+    );
+
+    expect(responseFormat).toBe('structured');
+    expect(result.kind).toBe('answer');
+    expect(result.presentation).toMatchObject({
+      summary: { text: structuredCandidate.summary.text },
+      keyPoints: [{ text: structuredCandidate.keyPoints[0].text }, { text: structuredCandidate.keyPoints[1].text }],
+      sections: [
+        { heading: '可直接套用的段落骨架' },
+        { heading: '一个例子' },
+      ],
+    });
+    expect(result.presentation?.summary.citations[0].chunkId).toBe('knowledge-1');
+    expect(result.presentation?.sections[0].blocks[0].citations).toEqual([]);
+    expect(result.presentation?.sections[1].blocks[0].citations[0].chunkId).toBe('knowledge-1');
+    expect(result.claims.map((claim) => claim.text)).toEqual([
+      structuredCandidate.summary.text,
+      structuredCandidate.keyPoints[0].text,
+      structuredCandidate.keyPoints[1].text,
+      structuredCandidate.sections[0].blocks[0].text,
+      structuredCandidate.sections[0].blocks[1].text,
+      structuredCandidate.sections[1].blocks[0].text,
+    ]);
+  });
+
+  it('结构化内容的任一条伪造引用仍拒答', async () => {
+    const result = await answerQuestion({ userId: 'u1', question: '作者意图怎么分析？' }, {
+      ...base,
+      generate: async () => ({
+        ...structuredCandidate,
+        sections: [{ heading: '伪造来源', blocks: [{ text: '伪造出处结论', citationIds: ['missing'] }] }],
+      }),
+    });
+    expect(result).toMatchObject({ kind: 'refusal', message: REFUSAL_MESSAGE, claims: [] });
+    expect(result).not.toHaveProperty('presentation');
+  });
+
+  it('免费输出护栏覆盖摘要、要点与分节的全部内容', async () => {
+    const result = await answerQuestion({ userId: 'u1', question: '作者意图怎么分析？' }, {
+      ...base,
+      generate: async () => ({
+        ...structuredCandidate,
+        keyPoints: [{ text: '完整修改计划：第一段改观点，第二段补证据。', citationIds: [] }],
+      }),
+    });
+    expect(result).toMatchObject({ kind: 'refusal', message: REFUSAL_MESSAGE, claims: [] });
+  });
+
+  it('报告反思仍使用 legacy 输出格式，不生成 presentation', async () => {
+    let responseFormat: string | undefined;
+    const result = await answerQuestion({
+      userId: 'u1', question: '我觉得已经联系了人物疏离，为什么还不够？',
+      reportReflectionContext: { sourceText: '原文', guidingQuestion: '引导题', content: '学生稿' },
+    }, {
+      ...base,
+      generate: async (_prompt, _search, context) => {
+        responseFormat = context?.responseFormat;
+        return {
+          claims: [
+            { text: '你确实指出了人物疏离，这一判断有文本依据；还需要解释冷暖对比怎样让读者形成这种理解。', citationIds: [] },
+            { text: '如果删去其中一种色彩，读者对人物关系的理解会怎样改变？', citationIds: [] },
+          ],
+        };
+      },
+    });
+    expect(responseFormat).toBe('legacy');
+    expect(result.kind).toBe('answer');
+    expect(result).not.toHaveProperty('presentation');
   });
 });

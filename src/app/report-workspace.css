@@ -31,6 +31,29 @@
 .report-workspace__prompt p { color: var(--report-ink); font-size: 15px; line-height: 1.75; }
 .report-workspace__prompt-works { margin-block-start: 6px; color: var(--report-muted); font-weight: 500; }
 
+/* 题目原件链接：与题目正文同区展示，可核对上传的引导题 / 所答题目原件。 */
+.material-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-block-size: 36px; max-inline-size: 100%; margin-block-start: 8px; padding: 6px 10px; border: 1px solid var(--report-hairline, var(--color-border)); border-radius: 8px; background: var(--report-paper, var(--color-surface)); color: var(--report-muted, var(--color-text-secondary)); font-family: var(--font-sans); font-size: 12px; line-height: 1.5; text-decoration: none; overflow-wrap: anywhere; }
+.material-link:hover { border-color: var(--color-brand); background: var(--color-brand-soft); color: var(--color-brand); }
+.material-link > svg { flex: none; }
+.material-link__label { color: var(--report-ink, var(--color-text)); font-weight: 500; }
+.material-link__name { color: inherit; opacity: .85; }
+
+/* 被分析原文原件：图片（广告等视觉材料）内嵌预览，文档类给出打开入口。 */
+.material-original { min-inline-size: 0; margin: 0 0 24px; padding: 12px; border: 1px solid var(--report-hairline); border-radius: 10px; background: var(--color-surface-subtle); font-family: var(--font-sans); }
+.material-original__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-block-end: 10px; }
+.material-original__label { color: var(--report-ink); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.material-original__open { display: inline-flex; align-items: center; gap: 4px; min-block-size: 32px; color: var(--report-muted); font-size: 12px; line-height: 1.5; text-decoration: none; overflow-wrap: anywhere; }
+.material-original__open:hover { color: var(--color-brand); text-decoration: underline; }
+.material-original__frame { display: block; overflow: hidden; border: 1px solid var(--report-hairline); border-radius: 8px; background: var(--color-surface); line-height: 0; }
+.material-original__frame:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
+.material-original__frame img { display: block; inline-size: 100%; block-size: auto; max-block-size: none; object-fit: contain; }
+.material-original__note { margin: 10px 0 0; color: var(--report-muted); font-size: 12px; line-height: 1.65; }
+.material-original--file { display: grid; gap: 8px; }
+.material-original__file-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-block-size: 44px; padding: 9px 11px; border: 1px solid var(--report-hairline); border-radius: 8px; background: var(--color-surface); color: var(--report-ink); font-size: 12.5px; line-height: 1.5; text-decoration: none; overflow-wrap: anywhere; }
+.material-original__file-link:hover { border-color: var(--color-brand); background: var(--color-brand-soft); }
+.material-original__file-name { min-inline-size: 0; font-weight: 500; }
+.material-original__meta { color: var(--report-muted); font-size: 12px; }
+
 /* 批改反馈做主列（约 1/2 宽），原文/学生稿上下堆叠辅区 */
 .report-workspace__grid { display: grid; gap: 0; block-size: clamp(580px, calc(100dvh - 250px), 880px); min-block-size: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: 12px; background: var(--report-paper); box-shadow: none; }
 .report-workspace[data-assessment="paper1"] .report-workspace__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }

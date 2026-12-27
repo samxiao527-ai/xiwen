@@ -57,7 +57,6 @@ vi.mock('@/lib/supabase/admin', async (importOriginal) => {
 });
 
 import { POST as deleteAccountRoute } from '@/app/api/account/delete/route';
-import { GET as downloadExportRoute, POST as createExportRoute } from '@/app/api/account/export/route';
 import { CURRENT_TERMS_VERSION } from '@/lib/account/terms';
 
 let admin: SupabaseClient;
@@ -71,7 +70,6 @@ const post = (path: string, body?: unknown) => new Request(`http://localhost${pa
   headers: { 'content-type': 'application/json' },
   body: body === undefined ? undefined : JSON.stringify(body),
 });
-const get = (path: string) => new Request(`http://localhost${path}`);
 
 async function createUser(prefix: string) {
   const email = `${prefix}-${crypto.randomUUID()}@example.test`;
@@ -154,6 +152,11 @@ async function seedStudentContent(ownerId: string) {
     user_id: ownerId, terms_version: CURRENT_TERMS_VERSION,
   });
   if (consentError) throw consentError;
+  // 历史导出记录仍需在注销时随用户数据一并清理。
+  const { error: exportError } = await admin.from('account_exports').insert({
+    user_id: ownerId, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  });
+  if (exportError) throw exportError;
   return { essayId: essay!.id as string };
 }
 
@@ -169,7 +172,7 @@ async function countByUser(table: string, ownerId: string) {
   return count ?? 0;
 }
 
-describe.skipIf(!enabled)('账号注销与数据导出 API', () => {
+describe.skipIf(!enabled)('账号注销 API', () => {
   beforeAll(async () => {
     admin = createClient(url!, serviceKey!);
     const first = await createUser('delete');
@@ -192,11 +195,9 @@ describe.skipIf(!enabled)('账号注销与数据导出 API', () => {
     authState.email = userEmail;
   });
 
-  it('未登录时注销与导出一律 401', async () => {
+  it('未登录时注销一律 401', async () => {
     authState.userId = '';
     expect((await deleteAccountRoute(post('/api/account/delete', { confirmation: 'DELETE', email: userEmail }))).status).toBe(401);
-    expect((await createExportRoute(post('/api/account/export'))).status).toBe(401);
-    expect((await downloadExportRoute(get('/api/account/export?id=00000000-0000-0000-0000-000000000000'))).status).toBe(401);
   });
 
   it('注销必须二次确认：缺确认、确认串错误或邮箱不符均拒绝且不动数据', async () => {
@@ -215,57 +216,6 @@ describe.skipIf(!enabled)('账号注销与数据导出 API', () => {
     expect(await countByUser('essays', userId)).toBe(before);
     const { data: jobs } = await admin.from('account_deletion_jobs').select('id').eq('user_id', userId);
     expect(jobs).toEqual([]);
-  });
-
-  it('导出本人作文、报告、改写记录与订单，下载需再次鉴权且短时效', async () => {
-    const { error: orderError } = await admin.from('orders').insert({
-      user_id: userId, sku: 'single_report', amount_cents: 9900, status: 'paid',
-      provider: 'fake', provider_order_id: `fake-${crypto.randomUUID()}`, idempotency_key: `seed-${crypto.randomUUID()}`,
-      paid_at: new Date().toISOString(),
-    });
-    expect(orderError).toBeNull();
-
-    const created = await createExportRoute(post('/api/account/export'));
-    expect(created.status).toBe(200);
-    const { exportId, downloadUrl, expiresAt } = await created.json();
-    expect(exportId).toBeTruthy();
-    expect(downloadUrl).toContain(`/api/account/export?id=${exportId}`);
-    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
-
-    const download = await downloadExportRoute(get(downloadUrl));
-    expect(download.status).toBe(200);
-    expect(download.headers.get('content-disposition')).toContain('attachment');
-    expect(download.headers.get('cache-control')).toContain('no-store');
-    const payload = await download.json();
-    expect(payload.account.email).toBe(userEmail);
-    const order = payload.orders.find((item: { sku: string }) => item.sku === 'single_report');
-    expect(order).toBeTruthy();
-    // 支付记录仅导出必要字段，不含渠道单号、幂等键等内部字段，更不含作文内容。
-    expect(Object.keys(order).sort()).toEqual(['amountCents', 'createdAt', 'currency', 'id', 'paidAt', 'provider', 'sku', 'status']);
-    expect(order.amountCents).toBe(9900);
-    const essay = payload.essays.find((item: { id: string }) => item.title === '注销测试作文');
-    expect(essay).toBeTruthy();
-    expect(essay.revisions.length).toBeGreaterThanOrEqual(1);
-    expect(essay.revisions[0].input.content).toContain('正文');
-    expect(payload.reports.length).toBeGreaterThanOrEqual(1);
-
-    authState.userId = otherUserId;
-    authState.email = otherEmail;
-    const foreign = await downloadExportRoute(get(downloadUrl));
-    expect(foreign.status).toBe(404);
-    authState.userId = userId;
-    authState.email = userEmail;
-
-    const { error: expiredError } = await admin.from('account_exports').insert({
-      user_id: userId, expires_at: new Date(Date.now() - 1000).toISOString(),
-    });
-    expect(expiredError).toBeNull();
-    const { data: expiredRow } = await admin.from('account_exports')
-      .select('id').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).single();
-    const expired = await downloadExportRoute(get(`/api/account/export?id=${expiredRow!.id}`));
-    expect(expired.status).toBe(410);
-
-    expect((await downloadExportRoute(get('/api/account/export'))).status).toBe(400);
   });
 
   it('确认后注销删除全部学生内容并写审计日志，他人数据不受影响', async () => {
@@ -307,7 +257,6 @@ describe.skipIf(!enabled)('账号注销与数据导出 API', () => {
     const actions = audits!.map((row) => row.action);
     expect(actions).toContain('deletion_requested');
     expect(actions).toContain('deletion_completed');
-    expect(actions).toContain('export_created');
 
     for (const table of USER_TABLES) {
       expect(await countByUser(table, otherUserId)).toBe(otherCounts[table]);

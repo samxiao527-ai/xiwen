@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { SquarePen } from 'lucide-react';
 import type { ChatComposerRef } from './chat-composer';
 import type { Citation } from '@/lib/knowledge/types';
 import type { ChatContext } from '@/lib/chat/schema';
@@ -10,10 +11,12 @@ import type { AttachmentChipState } from './attachment-chip';
 import { MessageList, type ChatMessage } from './message-list';
 import { reduceChatStages, type ChatPendingStage } from './pending-stages';
 import { CHAT_NDJSON_MEDIA_TYPE, readChatEventStream, type ChatStreamEvent } from '@/lib/chat/events';
+import { createReplyTraceRecorder, normalizeReplyTrace, type ReplyTrace } from '@/lib/chat/reply-trace';
 import { ConversationDrawer, ConversationSidebar, type ConversationSummary } from './conversation-sidebar';
 import { toUserErrorMessage } from '@/lib/ui-errors';
-import { useProductHistory } from '@/components/product-history';
+import { MobileHistoryRail, useProductHistory } from '@/components/product-history';
 import { normalizeStructuredContent } from '@/lib/chat/structured-content';
+import { ConsentGate } from '@/components/consent-gate';
 
 const EMPTY_CONTEXT: ChatContext = { currentObject: null, pendingConfirmation: null, pendingScope: null };
 
@@ -24,6 +27,8 @@ interface ChatDecisionPayload {
       kind?: string;
       claims?: Array<{ citations?: Citation[] }>;
       paragraphFeedback?: ChatMessage['paragraphFeedback'];
+      trace?: unknown;
+      presentation?: unknown;
     };
   };
   task?: ChatMessage['task'];
@@ -134,15 +139,18 @@ export function ChatWorkspace({
     () => typeof window !== 'undefined',
     () => false,
   );
-  const [draftEdit, setDraftEdit] = useState<{ conversationId: string | undefined; text: string } | null>(null);
-  const value = draftEdit !== null && draftEdit.conversationId === conversationId ? draftEdit.text : initialDraft?.text ?? externalDraft;
-  const setValue = useCallback((text: string) => {
-    setDraftEdit({ conversationId, text });
-  }, [conversationId]);
+  const [draftEdit, setDraftEdit] = useState<{ draftKey: string; text: string } | null>(null);
+  // 旧入口带回的预填稿只属于首屏会话；发送后拿到新会话 ID 时不能再把旧稿填回输入框。
+  const seededDraft = conversationId === initialConversationId ? initialDraft?.text : undefined;
+  const value = draftEdit !== null && draftEdit.draftKey === draftKey ? draftEdit.text : seededDraft ?? externalDraft;
+  const setValue = useCallback((text: string, targetDraftKey: string = draftKey) => {
+    setDraftEdit({ draftKey: targetDraftKey, text });
+  }, [draftKey]);
   const { open: historyOpen, setOpen: setHistoryOpen, isMobile } = useProductHistory();
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [pendingStages, setPendingStages] = useState<ChatPendingStage[]>([]);
+  const [pendingStartedAt, setPendingStartedAt] = useState<number | undefined>(undefined);
   const [error, setError] = useState('');
   const [reloginHref, setReloginHref] = useState<string | undefined>();
   const [notice, setNotice] = useState('');
@@ -181,6 +189,8 @@ export function ChatWorkspace({
     const originConversationId = conversationId;
     setLoading(true);
     setPendingStages([]);
+    const traceRecorder = createReplyTraceRecorder();
+    setPendingStartedAt(Date.now());
     setError('');
     setReloginHref(undefined);
     setNotice('');
@@ -195,7 +205,7 @@ export function ChatWorkspace({
       attachments: ready.map((chip) => ({ filename: chip.filename })),
       shouldAnimate: true,
     };
-    const assistantMessage = (data: ChatResponseBody): ChatMessage => ({
+    const assistantMessage = (data: ChatResponseBody, trace?: ReplyTrace): ChatMessage => ({
       id: data.assistantMessageId ?? `assistant-${localId}`,
       role: 'assistant',
       content: data.message ?? '',
@@ -206,6 +216,7 @@ export function ChatWorkspace({
       warning: warningText(data.warning) || undefined,
       createdAt: new Date().toISOString(),
       shouldAnimate: true,
+      ...(trace ? { trace } : {}),
     });
     setMessages((current) => [...current, userMessage]);
     const requestKey = JSON.stringify([
@@ -246,6 +257,7 @@ export function ChatWorkspace({
         await readChatEventStream(response, async (event) => {
           if (pendingTurnRef.current?.localId !== localId) return;
           if (event.type === 'status') {
+            traceRecorder.record(event);
             if (activeConversationRef.current === originConversationId) {
               setPendingStages((current) => reduceChatStages(current, event));
             }
@@ -276,6 +288,11 @@ export function ChatWorkspace({
       }
       if (stillOnOrigin) {
         const decision = data.decision ?? null;
+        // 优先使用服务端记录的真实阶段耗时；旧接口/测试替身没有轨迹时退回本次客户端实际收到的事件。
+        const qaPayload = decision?.structured?.qa;
+        const trace = qaPayload
+          ? normalizeReplyTrace(qaPayload.trace) ?? normalizeReplyTrace(traceRecorder.snapshot())
+          : undefined;
         setConversationId(data.conversationId);
         if (decision?.context) setContext(decision.context);
         setMessages((current) => {
@@ -283,7 +300,7 @@ export function ChatWorkspace({
           const withUser = current.some((message) => message.id === localId)
             ? current
             : [...current, userMessage];
-          return [...withUser, assistantMessage(data)];
+          return [...withUser, assistantMessage(data, trace)];
         });
         const warning = warningText(data.warning);
         if (warning) setNotice(warning);
@@ -324,7 +341,10 @@ export function ChatWorkspace({
 
   function retryLastAttempt() {
     const attempt = lastAttemptRef.current;
-    if (attempt) void send(attempt.text, attempt.attachments);
+    if (!attempt) return;
+    void send(attempt.text, attempt.attachments).then((outcome) => {
+      if (outcome === 'landed') composerRef.current?.clearIfMatches(attempt.text, attempt.attachments);
+    });
   }
 
   function chooseExample(text: string) {
@@ -489,11 +509,25 @@ export function ChatWorkspace({
   return (
     <div className="chat-app">
       <div className="chat-body">
+        {isMobile ? (
+          <MobileHistoryRail controls="conversation-drawer" open={historyOpen}>
+            <button
+              type="button"
+              className="chat-sidebar-icon-button chat-sidebar-rail-button"
+              aria-label="开始新对话"
+              title="新建会话"
+              onClick={() => startNewConversation()}
+            >
+              <SquarePen size={18} aria-hidden="true" />
+            </button>
+          </MobileHistoryRail>
+        ) : null}
         <section
           ref={chatMainRef}
           className={`chat-main${dragActive ? ' drag-active' : ''}`}
           aria-label="对话工作区"
         >
+          <ConsentGate />
           {notice ? <p className="workspace-notice" role="status">{notice}</p> : null}
           {dragActive ? (
             <div className="composer-drop-overlay chat-main-drop-overlay">
@@ -510,6 +544,7 @@ export function ChatWorkspace({
                   messages={messages}
                   pending={loading}
                   pendingStages={pendingStages}
+                  pendingStartedAt={pendingStartedAt}
                   error={error}
                   reloginHref={reloginHref}
                   onRetry={retryLastAttempt}
