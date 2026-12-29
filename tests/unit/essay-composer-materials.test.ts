@@ -65,6 +65,20 @@ describe('详细报告创建页：上传坐在输入框里', () => {
     }
   });
 
+  it('所有上传入口都允许一次选择多个文件', () => {
+    const paper1Html = render();
+    expect(paper1Html.match(/type="file"[^>]*\bmultiple(?:="")?/g)).toHaveLength(3);
+    const paper2Html = render({
+      course: 'language_literature',
+      level: 'SL',
+      assessmentType: 'paper2',
+      question: '比较两位作者如何表现孤独。',
+      works: ['作品甲', '作品乙'],
+      content: '这篇比较论文正文内容足够长，用于通过校验。',
+    });
+    expect(paper2Html.match(/type="file"[^>]*\bmultiple(?:="")?/g)).toHaveLength(2);
+  });
+
   it('Paper 1 HL 显示两篇应答，各自拥有独立的输入框内上传入口', () => {
     const input: GradingInput = {
       course: 'language_literature',

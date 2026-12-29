@@ -393,6 +393,22 @@
   line-height: 1.5;
 }
 .essay-composer .essay-file > svg { flex: none; color: var(--rn-pencil); }
+.essay-composer .essay-file__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-inline-size: 0;
+}
+.essay-composer .essay-file__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.essay-composer .essay-file__item > svg { flex: none; color: var(--rn-pencil); }
 .essay-composer .essay-file__name {
   flex: 0 1 auto;
   min-inline-size: 0;

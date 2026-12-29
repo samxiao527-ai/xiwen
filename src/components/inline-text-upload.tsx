@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
 import { isImageFile } from '@/lib/image-compress';
+import { describeBatchFailures, joinRecognizedTexts, runSequentialFileUpload } from '@/lib/batch-upload';
 import type { MaterialRef } from '@/lib/grading/materials';
 import { uploadMaterial } from '@/lib/material-upload';
 import { uploadText, type UploadPhase } from '@/lib/upload-text';
@@ -11,9 +12,26 @@ import { toUserErrorMessage } from '@/lib/ui-errors';
 
 type UploadTextHandler = (text: string, material?: MaterialRef) => boolean | void;
 
+interface RecognizedTextFile {
+  name: string;
+  isImage: boolean;
+}
+
+interface UploadedTextItem {
+  file: File;
+  text: string;
+  material?: MaterialRef;
+}
+
+interface BatchState {
+  index: number;
+  total: number;
+  fileName: string;
+}
+
 /**
  * 作文正文输入框：上传入口坐在同一个书写框底部。
- * 拖入、粘贴图片/文件或点击“上传作文”都会识别文字并填入上方文本框。
+ * 拖入、粘贴图片/文件或点击“上传作文”都会识别文字并填入上方文本框；一次可选/拖多个文件，按顺序合并。
  */
 export function InlineTextUpload({
   id,
@@ -34,11 +52,11 @@ export function InlineTextUpload({
 }) {
   const [status, setStatus] = useState<'idle' | 'reading' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
-  const [filename, setFilename] = useState('');
+  const [recognizedFiles, setRecognizedFiles] = useState<RecognizedTextFile[]>([]);
   const [charCount, setCharCount] = useState(0);
-  const [isImage, setIsImage] = useState(false);
   const [phase, setPhase] = useState<UploadPhase>('preparing');
   const [progress, setProgress] = useState<number | undefined>();
+  const [batch, setBatch] = useState<BatchState | null>(null);
   const [dragging, setDragging] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,36 +69,51 @@ export function InlineTextUpload({
 
   const reading = status === 'reading';
 
-  async function upload(file: File | undefined) {
-    if (!file || disabled || reading) return;
+  async function upload(inputFiles: File[]) {
+    const files = inputFiles.filter(Boolean);
+    if (files.length === 0 || disabled || reading) return;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     setStatus('reading');
-    setFilename(file.name);
+    setBatch({ index: 0, total: files.length, fileName: files[0].name });
     setPhase('preparing');
     setProgress(undefined);
     setMessage('');
+    setRecognizedFiles([]);
+    setCharCount(0);
     try {
-      const options = {
-        signal: controller.signal,
-        onProgress: (nextProgress: number | undefined, nextPhase: UploadPhase) => {
-          if (controllerRef.current !== controller) return;
-          setProgress(nextProgress);
-          setPhase(nextPhase);
-        },
-      };
-      let text: string;
-      let material: MaterialRef | undefined;
-      if (isImageFile(file)) {
-        // 图片原件保存在材料库，随详细报告一起交给视觉模型直接分析；OCR 文字仅作辅助。
-        const result = await uploadMaterial(file, 'essay', options);
-        text = result.text;
-        material = result.material;
-      } else {
-        text = await uploadText(file, options);
-      }
+      const { results, failures } = await runSequentialFileUpload<UploadedTextItem>(files, async (file, index) => {
+        if (controllerRef.current !== controller) throw new DOMException('上传已取消', 'AbortError');
+        setBatch({ index, total: files.length, fileName: file.name });
+        setPhase('preparing');
+        setProgress(undefined);
+        const options = {
+          signal: controller.signal,
+          onProgress: (nextProgress: number | undefined, nextPhase: UploadPhase) => {
+            if (controllerRef.current !== controller) return;
+            setProgress(nextProgress);
+            setPhase(nextPhase);
+          },
+        };
+        if (isImageFile(file)) {
+          // 图片原件保存在材料库，随详细报告一起交给视觉模型直接分析；OCR 文字仅作辅助。
+          const result = await uploadMaterial(file, 'essay', options);
+          return { file, text: result.text, material: result.material };
+        }
+        const text = await uploadText(file, options);
+        return { file, text };
+      }, controller.signal);
       if (controllerRef.current !== controller) return;
+
+      if (results.length === 0) {
+        setStatus('error');
+        setMessage(failures.length > 0 ? `识别失败：${describeBatchFailures(failures)}` : '未读取到可用的文字，请重试或直接粘贴正文。');
+        return;
+      }
+
+      const text = joinRecognizedTexts(results.map((item) => item.text));
+      const material = results.find((item) => item.material)?.material;
       const accepted = onTextRef.current(text, material);
       if (accepted === false) {
         setStatus('idle');
@@ -88,21 +121,34 @@ export function InlineTextUpload({
         return;
       }
       setCharCount(text.length);
-      setIsImage(Boolean(material));
-      setStatus('success');
+      setRecognizedFiles(results.map((item) => ({
+        name: item.material?.name ?? item.file.name,
+        isImage: isImageFile(item.file),
+      })));
+      if (failures.length > 0) {
+        setStatus('error');
+        setMessage(`${failures.length} 个文件识别失败：${describeBatchFailures(failures)}。已合并其余 ${results.length} 个文件的文字。`);
+      } else {
+        setStatus('success');
+        setMessage('');
+      }
     } catch (cause) {
       if (controllerRef.current !== controller) return;
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
       setStatus('error');
       setMessage(toUserErrorMessage(cause, 'upload'));
     } finally {
-      if (controllerRef.current === controller) controllerRef.current = null;
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setBatch(null);
+      }
     }
   }
 
   function cancel() {
     controllerRef.current?.abort();
     controllerRef.current = null;
+    setBatch(null);
     setStatus('idle');
     setMessage('');
   }
@@ -110,14 +156,22 @@ export function InlineTextUpload({
   function dismiss() {
     setStatus('idle');
     setMessage('');
+    setRecognizedFiles([]);
+    setCharCount(0);
     onRemove?.();
   }
 
-  const readingLabel = phase === 'processing'
-    ? '正在识别文字…'
-    : phase === 'uploading' && progress !== undefined
-      ? `正在上传 ${progress}%`
-      : '正在准备文件…';
+  const readingLabel = batch && batch.total > 1
+    ? phase === 'processing'
+      ? `正在识别第 ${batch.index + 1}/${batch.total} 个…`
+      : phase === 'uploading' && progress !== undefined
+        ? `正在上传第 ${batch.index + 1}/${batch.total} 个 ${progress}%`
+        : `正在准备第 ${batch.index + 1}/${batch.total} 个…`
+    : phase === 'processing'
+      ? '正在识别文字…'
+      : phase === 'uploading' && progress !== undefined
+        ? `正在上传 ${progress}%`
+        : '正在准备文件…';
 
   return (
     <div
@@ -142,14 +196,14 @@ export function InlineTextUpload({
         event.preventDefault();
         setDragging(false);
         if (disabled || reading) return;
-        void upload(event.dataTransfer.files?.[0]);
+        void upload(Array.from(event.dataTransfer.files ?? []));
       }}
       onPaste={(event) => {
         if (disabled || reading) return;
-        const file = event.clipboardData?.files?.[0];
-        if (!file) return;
+        const files = Array.from(event.clipboardData?.files ?? []);
+        if (files.length === 0) return;
         event.preventDefault();
-        void upload(file);
+        void upload(files);
       }}
     >
       {children}
@@ -161,12 +215,14 @@ export function InlineTextUpload({
           name="file"
           type="file"
           accept={UPLOAD_ACCEPT}
+          multiple
           tabIndex={-1}
           disabled={disabled || reading}
           aria-label={label}
           onChange={(event) => {
-            void upload(event.target.files?.[0]);
+            const files = Array.from(event.target.files ?? []);
             event.target.value = '';
+            void upload(files);
           }}
         />
         {!reading ? (
@@ -180,10 +236,18 @@ export function InlineTextUpload({
             <span>{triggerLabel}</span>
           </button>
         ) : null}
-        {status === 'success' && !reading ? (
-          <span className="essay-file form-success" role="status">
-            {isImage ? <ImageIcon size={14} strokeWidth={1.9} aria-hidden="true" /> : <FileText size={14} strokeWidth={1.9} aria-hidden="true" />}
-            <span className="essay-file__name" title={filename}>{filename}</span>
+        {recognizedFiles.length > 0 && !reading ? (
+          <span className={`essay-file${status === 'error' ? '' : ' form-success'}`} role="status">
+            <span className="essay-file__list">
+              {recognizedFiles.map((file, index) => (
+                <span className="essay-file__item" key={`${file.name}-${index}`}>
+                  {file.isImage
+                    ? <ImageIcon size={14} strokeWidth={1.9} aria-hidden="true" />
+                    : <FileText size={14} strokeWidth={1.9} aria-hidden="true" />}
+                  <span className="essay-file__name" title={file.name}>{file.name}</span>
+                </span>
+              ))}
+            </span>
             {charCount > 0 ? <span className="essay-file__meta">已读取 {charCount} 个字符</span> : null}
             <button type="button" className="essay-file__remove" disabled={disabled} aria-label="移除上传结果" onClick={dismiss}>
               <X size={14} strokeWidth={2} aria-hidden="true" />
@@ -197,7 +261,7 @@ export function InlineTextUpload({
               className="upload-progress"
               max={100}
               value={phase === 'uploading' && progress !== undefined ? progress : undefined}
-              aria-label={`上传 ${filename}`}
+              aria-label={`上传 ${batch?.fileName ?? '文件'}`}
             />
             <button type="button" className="essay-input__cancel" onClick={cancel}>取消</button>
           </div>
