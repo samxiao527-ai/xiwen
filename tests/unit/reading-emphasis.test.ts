@@ -54,8 +54,8 @@ describe('连续阅读正文的局部加粗边界', () => {
   it('营销反馈不使用句内粗体，分数和独立流程标签保留', () => {
     const html = render(MarketingHome);
 
-    expect(html).not.toContain('<strong>意象找到了，分析还要再进一步。</strong>');
-    expect(html).toContain('意象找到了，分析还要再进一步。选一个意象');
+    expect(html).not.toContain('<strong>语言特点找到了，分析还要再进一步。</strong>');
+    expect(html).toContain('语言特点找到了，分析还要再进一步。选一处具体用词');
     expect(html).toContain('<strong>14<span>/20</span></strong>');
     expect(html).toContain('<strong>提交文本</strong>');
   });

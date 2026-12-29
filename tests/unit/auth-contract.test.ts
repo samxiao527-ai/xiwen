@@ -6,7 +6,7 @@ import {
   parseAuthInput,
   safeNext,
 } from '@/lib/auth/auth-contract';
-import { CURRENT_TERMS_VERSION } from '@/lib/account/terms';
+import { CURRENT_TERMS_VERSION, CURRENT_TRAINING_TERMS_VERSION } from '@/lib/account/terms';
 
 function jsonRequest(body: unknown, init: { contentType?: string; contentLength?: string } = {}) {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -43,11 +43,59 @@ describe('认证输入契约', () => {
       .resolves.toEqual({ password: '密'.repeat(72), next: '/chat' });
   });
 
-  it('注册必须同意当前条款版本', async () => {
+  it('注册必须同意当前服务条款与数据训练条款版本', async () => {
     const body = { email: 'a@example.com', password: 'a'.repeat(10) };
     await expect(parseAuthInput('register', jsonRequest(body))).rejects.toBeInstanceOf(AuthInputError);
     await expect(parseAuthInput('register', jsonRequest({ ...body, consent: CURRENT_TERMS_VERSION })))
-      .resolves.toMatchObject({ consent: CURRENT_TERMS_VERSION });
+      .rejects.toBeInstanceOf(AuthInputError);
+    await expect(parseAuthInput('register', jsonRequest({ ...body, consent: CURRENT_TERMS_VERSION, trainingConsent: '1999-01-01' })))
+      .rejects.toBeInstanceOf(AuthInputError);
+    await expect(parseAuthInput('register', jsonRequest({ ...body, consent: CURRENT_TERMS_VERSION, trainingConsent: CURRENT_TRAINING_TERMS_VERSION })))
+      .resolves.toMatchObject({ consent: CURRENT_TERMS_VERSION, trainingConsent: CURRENT_TRAINING_TERMS_VERSION });
+  });
+
+  it('登录可选携带当前数据训练条款同意，版本不符即拒绝', async () => {
+    const body = { email: 'a@example.com', password: 'a'.repeat(10) };
+    await expect(parseAuthInput('login', jsonRequest(body)))
+      .resolves.not.toHaveProperty('trainingConsent');
+    await expect(parseAuthInput('login', jsonRequest({ ...body, trainingConsent: CURRENT_TRAINING_TERMS_VERSION })))
+      .resolves.toMatchObject({ trainingConsent: CURRENT_TRAINING_TERMS_VERSION });
+    await expect(parseAuthInput('login', jsonRequest({ ...body, trainingConsent: '1999-01-01' })))
+      .rejects.toBeInstanceOf(AuthInputError);
+  });
+
+  it('重发验证可同时携带两份当前条款版本，但不可携带旧版本', async () => {
+    const body = { email: 'a@example.com' };
+    await expect(parseAuthInput('resend', jsonRequest({ ...body, trainingConsent: CURRENT_TRAINING_TERMS_VERSION })))
+      .resolves.toMatchObject({ trainingConsent: CURRENT_TRAINING_TERMS_VERSION });
+    await expect(parseAuthInput('resend', jsonRequest({ ...body, consent: CURRENT_TERMS_VERSION, trainingConsent: '1999-01-01' })))
+      .rejects.toBeInstanceOf(AuthInputError);
+  });
+
+  it('重设密码可选携带当前数据训练条款同意，版本不符即拒绝', async () => {
+    const body = { password: 'a'.repeat(10) };
+    await expect(parseAuthInput('password', jsonRequest(body)))
+      .resolves.not.toHaveProperty('trainingConsent');
+    await expect(parseAuthInput('password', jsonRequest({ ...body, trainingConsent: CURRENT_TRAINING_TERMS_VERSION })))
+      .resolves.toMatchObject({ trainingConsent: CURRENT_TRAINING_TERMS_VERSION });
+    await expect(parseAuthInput('password', jsonRequest({ ...body, trainingConsent: '1999-01-01' })))
+      .rejects.toBeInstanceOf(AuthInputError);
+  });
+
+  it('未同意数据训练条款的登录返回稳定的 CONSENT_REQUIRED 契约', async () => {
+    const response = authError('CONSENT_REQUIRED');
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      code: 'CONSENT_REQUIRED',
+      message: '请先阅读并勾选同意《数据训练条款》，再登录。',
+    });
+  });
+
+  it('合法回跳原样保留', async () => {
+    await expect(parseAuthInput('login', jsonRequest({
+      email: 'student@example.com', password: 'a'.repeat(10), next: '/reports/123',
+    })))
+      .resolves.toMatchObject({ next: '/reports/123' });
   });
 
   it.each(['//evil.com', 'https://evil.com', '/\\evil.com', '/\n.evil.com', '\\evil.com'])('拒绝危险回跳 %s', (next) => {

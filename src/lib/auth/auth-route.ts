@@ -32,11 +32,12 @@ export function isExpectedMailOutcome(error: { code?: string; message?: string }
     || /already registered|already confirmed|user not found/i.test(error.message ?? '');
 }
 
-export function buildEmailRedirect(request: NextRequest, next: unknown, consent?: string): string {
+export function buildEmailRedirect(request: NextRequest, next: unknown, consent?: string, trainingConsent?: string): string {
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin;
   const url = new URL('/auth/confirm', origin);
   url.searchParams.set('next', safeNext(next));
   if (consent) url.searchParams.set('consent', consent);
+  if (trainingConsent) url.searchParams.set('training_consent', trainingConsent);
   return url.toString();
 }
 

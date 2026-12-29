@@ -63,7 +63,6 @@ export function MaterialOriginal({ material, heading }: { material: MaterialRef;
         {/* eslint-disable-next-line @next/next/no-img-element -- 原件来自本人鉴权的 API 路由，不经过 Next 图片优化。 */}
         <img src={href} alt={`${heading}：${material.name}`} loading="lazy" />
       </a>
-      <p className="material-original__note">视觉材料原件 · {formatMaterialSize(material.size)}。上方文字由 OCR 提取，评分引证以文字为准。</p>
     </figure>
   );
 }

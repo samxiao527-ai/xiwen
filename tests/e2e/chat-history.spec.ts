@@ -413,7 +413,8 @@ test('未登录访问 /ask 回独立登录页，密码登录经 next 恢复到�
   await page.goto('/ask');
   await expect(page).toHaveURL(/\/login\?auth=required/);
   await expect(page).toHaveURL(/next=%2Fask/);
-  await expect(page.getByRole('heading', { name: '登录后保存你的学习轨迹' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('让每一句反馈');
+  await expect(page.getByRole('tab', { name: '登录' })).toHaveAttribute('aria-selected', 'true');
 
   const student = await createStudent();
   try {

@@ -178,13 +178,16 @@ function Overview({ report, model, onTabChange }: {
     <div className="report-workspace__overview">
       <section className="report-workspace__score-section" aria-labelledby="workspace-total-score">
         <p className="eyebrow">整篇报告总分</p>
-        <h3 id="workspace-total-score" className="report-workspace__total-score">{report.totalScore} / {report.maxScore}</h3>
+        <h3 id="workspace-total-score" className="report-workspace__total-score">{report.totalScore}<span> / {report.maxScore}</span></h3>
         {multipleResponses ? <p className="report-workspace__response-score">当前应答 {model.response.responseIndex + 1}：{model.response.score} / {model.response.maxScore}</p> : null}
         <ol className="report-workspace__criteria-summary">
           {model.response.criteria.map((criterion) => (
             <li key={criterion.criterion}>
               <span>{criterionTitles[criterion.criterion]}</span>
               <strong>{criterion.score} / {criterion.maxScore}</strong>
+              <span className="report-workspace__criterion-track" aria-hidden="true">
+                <i style={{ inlineSize: `${Math.max(0, Math.min(100, Math.round((criterion.score / criterion.maxScore) * 100)))}%` }} />
+              </span>
             </li>
           ))}
         </ol>

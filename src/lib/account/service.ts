@@ -215,6 +215,7 @@ async function deleteAllUserContent(admin: Admin, userId: string): Promise<Recor
   await removeUserMaterials(admin, userId);
   await remove('exports', 'account_exports');
   await remove('consents', 'consent_records');
+  await remove('trainingConsents', 'training_consent_records');
   await remove('attachments', 'attachments');
   await remove('memorySources', 'memory_sources');
   await remove('memories', 'learning_memories');

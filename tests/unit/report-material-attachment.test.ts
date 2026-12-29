@@ -31,8 +31,36 @@ describe('报告中的原件回看', () => {
     expect(html).toContain('material-original--image');
     expect(html).toContain(`src="/api/materials/${imageFile.id}"`);
     expect(html).toContain('被分析原文原件：广告原文.png');
-    expect(html).toContain('视觉材料原件');
-    expect(html).toContain('OCR');
+    expect(html).not.toContain('OCR');
+    expect(html).not.toContain('视觉材料原件');
+  });
+
+  it('作文图片转成文字后，报告学生稿面板同时展示原件与可批注的转写文字', () => {
+    const input: GradingInput = {
+      course: 'language_literature',
+      level: 'SL',
+      assessmentType: 'paper1',
+      responses: [{
+        sourceText: sampleGradingInput.assessmentType === 'paper1' ? sampleGradingInput.responses[0].sourceText : '',
+        guidingQuestion: '作者如何通过意象表现归乡？',
+        content: '转写后的第一段学生稿文字，内容足够长，可以在报告界面展示并定位证据。',
+        contentFile: { ...imageFile, name: '手写作文.png' },
+      }],
+    };
+    const html = renderToStaticMarkup(createElement(ReportWorkspace, {
+      report: sampleReport,
+      reportId: 'report-id',
+      title: '样例报告',
+      history: [],
+      revisionId: 'revision-id',
+      sample: true,
+      gradingInput: input,
+    }));
+    expect(html).toContain('学生稿原件');
+    expect(html).toContain('手写作文.png');
+    expect(html).toContain(`src="/api/materials/${imageFile.id}"`);
+    expect(html).toContain('转写后的第一段学生稿文字');
+    expect(html).not.toContain('学生稿暂不可用');
   });
 
   it('PDF 与 Word 原件不强行内嵌，提供在新窗口打开 / 下载入口', () => {

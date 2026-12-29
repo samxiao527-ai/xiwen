@@ -1,0 +1,474 @@
+/* ==========================================================================
+   账户菜单（点击头像后的浮层）
+   方向：浅色极简工具风 —— 纯白、轻、紧凑，像一张安静的 Linear / Notion 浮层
+   字体：Lexora Geist + 苹方；只用 400 / 600
+   字号：邮箱、操作项、法律链接 16px；状态、说明、确认区、退出 13px
+   色板：纸白、墨色、品牌靛蓝 #4F46E5 只给头像、焦点与开启状态；危险操作沿用语义红
+   ========================================================================== */
+
+.user-menu {
+  position: relative;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+.user-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.user-menu-trigger:hover,
+.user-menu-trigger[aria-expanded="true"] {
+  background: var(--color-hover);
+}
+
+.user-menu-trigger:focus-visible {
+  outline: 2px solid var(--lx-brand);
+  outline-offset: 2px;
+}
+
+.user-menu-trigger > svg {
+  color: var(--color-text-muted);
+  transition: transform 160ms ease-out, color 160ms ease-out;
+}
+
+.user-menu-trigger[aria-expanded="true"] > svg {
+  color: var(--color-text-secondary);
+  transform: rotate(180deg);
+}
+
+.user-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: var(--avatar-user-size);
+  block-size: var(--avatar-user-size);
+  border-radius: 50%;
+  background: var(--lx-brand);
+  color: var(--lx-paper);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* 一张完整的卡片：顶部身份区 + 中间操作区 + 底部工具区 */
+.user-menu-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 10px);
+  inset-inline-end: 0;
+  z-index: 40;
+  inline-size: 300px;
+  max-inline-size: calc(100vw - 24px);
+  max-block-size: calc(100dvh - var(--header-height) - 16px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--lx-paper);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 10%), 0 2px 8px rgb(0 0 0 / 4%);
+  color: var(--lx-ink);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: start;
+}
+
+/* 账号身份区 */
+.user-menu-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--color-border);
+  background: transparent;
+}
+
+.user-menu-identity {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--ui-color-brand-50);
+  color: var(--lx-brand);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.user-menu-email {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--lx-ink);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 操作区 */
+.user-menu-body {
+  padding: 4px 6px;
+}
+
+.user-menu-group {
+  min-inline-size: 0;
+}
+
+.user-menu-group--danger {
+  padding-block: 4px;
+}
+
+.user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lx-ink);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, color 160ms ease-out, opacity 160ms ease-out;
+}
+
+.user-menu-item:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+.user-menu-item:focus-visible {
+  outline: 2px solid var(--lx-brand);
+  outline-offset: -2px;
+}
+
+.user-menu-item:disabled {
+  cursor: wait;
+  opacity: .55;
+}
+
+.user-menu-group--data {
+  padding-block: 4px;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.user-menu-data-plan {
+  justify-content: flex-start;
+}
+
+.user-menu-data-state {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.user-menu-data-plan[aria-checked="true"] .user-menu-data-state {
+  color: var(--lx-brand);
+}
+
+.user-menu-switch {
+  position: relative;
+  flex: none;
+  inline-size: 36px;
+  block-size: 20px;
+  border-radius: 999px;
+  background: var(--ui-color-border-default);
+  transition: background-color 160ms ease-out;
+}
+
+.user-menu-switch-knob {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: var(--lx-paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 22%);
+  transition: transform 160ms ease-out;
+}
+
+.user-menu-data-plan[aria-checked="true"] .user-menu-switch {
+  background: var(--lx-brand);
+}
+
+.user-menu-data-plan[aria-checked="true"] .user-menu-switch-knob {
+  transform: translateX(16px);
+}
+
+.user-menu-status {
+  margin: 0;
+  padding: 8px 12px 4px;
+  color: var(--color-text-secondary);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.user-menu-group--data .user-menu-status {
+  padding: 4px 10px;
+}
+
+/* 危险操作与二次确认 */
+.user-menu-danger {
+  color: var(--danger);
+}
+
+.user-menu-danger:hover:not(:disabled) {
+  background: var(--rose-50);
+}
+
+.user-menu-confirm {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 6px;
+  padding: 12px 10px;
+  border: 1px solid #FECDD3;
+  border-radius: 10px;
+  background: var(--rose-50);
+  color: var(--color-text-secondary);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.65;
+}
+
+.user-menu-confirm > p {
+  margin: 0;
+}
+
+.user-menu-confirm input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--lx-ink);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: none;
+}
+
+.user-menu-confirm input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.user-menu-confirm input:focus {
+  border-color: var(--lx-brand);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(79 70 229 / 15%);
+}
+
+.user-menu-confirm > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.user-menu-confirm button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--lx-ink);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out, opacity 160ms ease-out;
+}
+
+.user-menu-confirm button:first-child {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--lx-paper);
+}
+
+.user-menu-confirm button:first-child:hover:not(:disabled) {
+  opacity: .88;
+}
+
+.user-menu-confirm button:last-child:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+.user-menu-confirm button:focus-visible {
+  outline: 2px solid var(--lx-brand);
+  outline-offset: 2px;
+}
+
+.user-menu-confirm button:disabled {
+  border-color: transparent;
+  background: var(--color-disabled-bg);
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* 底部：法律链接一行，退出门单独占最底部一整行 */
+.user-menu-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-inline-size: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--color-border);
+  background: transparent;
+}
+
+.user-menu-legal {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 4px 16px;
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.user-menu-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 0;
+  border-radius: 2px;
+  color: var(--color-text-secondary);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: color 160ms ease-out;
+}
+
+.user-menu-legal a:hover {
+  color: var(--lx-brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.user-menu-legal a:focus-visible {
+  outline: 2px solid var(--lx-brand);
+  outline-offset: 2px;
+}
+
+.user-menu-signout {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--color-border);
+}
+
+.user-menu-signout-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: start;
+  cursor: pointer;
+  transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.user-menu-signout-button:hover {
+  background: var(--color-hover);
+  color: var(--lx-ink);
+}
+
+.user-menu-signout-button:focus-visible {
+  outline: 2px solid var(--lx-brand);
+  outline-offset: -2px;
+}
+
+@media (max-width: 720px) {
+  .user-menu-trigger {
+    padding-inline: 2px;
+  }
+}
+
+@media (max-width: 380px) {
+  .user-menu-panel {
+    max-inline-size: calc(100vw - 16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-menu-trigger > svg,
+  .user-menu-trigger[aria-expanded="true"] > svg {
+    transform: none;
+    transition: none;
+  }
+
+  .user-menu-item,
+  .user-menu-legal a,
+  .user-menu-signout-button,
+  .user-menu-confirm button {
+    transition: none;
+  }
+}

@@ -1,33 +1,41 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, ExternalLink, FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
 import { describeMaterialUpload } from '@/lib/grading/material-feedback';
-import { formatMaterialSize, type MaterialPurpose, type MaterialRef, type MaterialUploadResult } from '@/lib/grading/materials';
+import { isImageMaterial, type MaterialPurpose, type MaterialRef, type MaterialUploadResult } from '@/lib/grading/materials';
 import { uploadMaterial } from '@/lib/material-upload';
 import { UPLOAD_ACCEPT } from '@/lib/upload-rules';
 import type { UploadPhase } from '@/lib/upload-text';
 
 type MaterialTone = 'success' | 'info' | 'warning' | 'error';
 
+/**
+ * 原文 / 题目输入框：输入与上传原件共用同一个书写框。
+ * 上传完成后把原件留在框内作为附件条，文字由父级回填到输入框中。
+ */
 export function MaterialUploadField({
   id,
   purpose,
   label,
-  hint,
+  triggerLabel,
   material = null,
   disabled = false,
   confirmBeforeUpload,
   onExtracted,
+  onRemove,
+  children,
 }: {
   id: string;
   purpose: MaterialPurpose;
   label: string;
-  hint: string;
+  triggerLabel: string;
   material?: MaterialRef | null;
   disabled?: boolean;
   confirmBeforeUpload?: () => boolean;
   onExtracted: (result: MaterialUploadResult) => boolean | void;
+  onRemove?: () => void;
+  children: React.ReactNode;
 }) {
   const [status, setStatus] = useState<'idle' | 'reading' | 'success' | 'error'>('idle');
   const [tone, setTone] = useState<MaterialTone>('info');
@@ -46,6 +54,8 @@ export function MaterialUploadField({
     onExtractedRef.current = onExtracted;
     confirmRef.current = confirmBeforeUpload;
   }, [onExtracted, confirmBeforeUpload]);
+
+  const reading = status === 'reading';
 
   async function upload(file: File | undefined) {
     if (!file || disabled || controllerRef.current) return;
@@ -74,16 +84,18 @@ export function MaterialUploadField({
         setMessage('已取消填入，已填写内容保持不变。');
         return;
       }
+      const image = isImageMaterial(result.material);
       const feedback = describeMaterialUpload(purpose, result);
       setStatus('success');
-      setTone(feedback.tone);
-      setMessage(feedback.message);
+      setTone(image ? 'success' : feedback.tone);
+      // 图片原件会直接交给视觉模型，不再要求先得到 OCR 文字或手动补填。
+      setMessage(image || feedback.tone === 'success' ? '' : feedback.message);
     } catch (cause) {
       if (controllerRef.current !== controller) return;
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
       setStatus('error');
       setTone('error');
-      setMessage(cause instanceof Error && cause.message ? cause.message : '上传失败，请重试或直接粘贴到输入框');
+      setMessage(cause instanceof Error && cause.message ? cause.message : '上传失败，请重试或直接粘贴到输入框。');
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
     }
@@ -94,12 +106,19 @@ export function MaterialUploadField({
     controllerRef.current = null;
     setStatus('idle');
     setTone('info');
-    setMessage('已取消上传，已填写内容保持不变。');
+    setMessage('');
   }
 
-  const reading = status === 'reading';
+  function remove() {
+    if (disabled) return;
+    setStatus('idle');
+    setTone('info');
+    setMessage('');
+    onRemove?.();
+  }
+
   const readingLabel = phase === 'processing'
-    ? '正在提取文字并识别引导题…'
+    ? '正在识别文字…'
     : phase === 'uploading' && progress !== undefined
       ? `正在上传 ${progress}%`
       : '正在准备文件…';
@@ -107,7 +126,7 @@ export function MaterialUploadField({
 
   return (
     <div
-      className="material-upload"
+      className="material-upload essay-input"
       data-status={status}
       data-dragging={dragging || undefined}
       onDragEnter={(event) => {
@@ -131,68 +150,78 @@ export function MaterialUploadField({
         void upload(event.dataTransfer.files?.[0]);
       }}
     >
-      <input
-        ref={inputRef}
-        className="material-upload__input"
-        id={id}
-        name="file"
-        type="file"
-        accept={UPLOAD_ACCEPT}
-        tabIndex={-1}
-        disabled={disabled || reading}
-        aria-label={label}
-        onChange={(event) => {
-          void upload(event.target.files?.[0]);
-          event.target.value = '';
-        }}
-      />
-      <button
-        type="button"
-        className="material-upload__trigger"
-        disabled={disabled || reading}
-        onClick={() => inputRef.current?.click()}
-      >
-        <span className="material-upload__icon" aria-hidden="true"><Upload size={18} /></span>
-        <span className="material-upload__copy">
-          <span className="material-upload__title">{reading ? '正在读取文档' : label}</span>
-          <span className="material-upload__hint">{hint}</span>
-        </span>
-        <span className="material-upload__action">{reading ? '读取中…' : '选择文件'}</span>
-      </button>
-
-      {material && !reading ? (
-        <div className="material-upload__saved">
-          {isImage ? <ImageIcon size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
-          <span className="material-upload__saved-name" title={material.name}>{material.name}</span>
-          <span className="material-upload__saved-meta">原件已保存 · {formatMaterialSize(material.size)}</span>
-          <a className="material-upload__view" href={`/api/materials/${material.id}`} target="_blank" rel="noopener noreferrer">
-            查看原件 <ExternalLink size={13} aria-hidden="true" />
-          </a>
-        </div>
-      ) : null}
-
-      {reading ? (
-        <div className="material-upload__progress">
-          <div className="material-upload__progress-head">
+      {children}
+      <div className="essay-input__bar">
+        <input
+          ref={inputRef}
+          className="material-upload__input"
+          id={id}
+          name="file"
+          type="file"
+          accept={UPLOAD_ACCEPT}
+          tabIndex={-1}
+          disabled={disabled || reading}
+          aria-label={label}
+          onChange={(event) => {
+            void upload(event.target.files?.[0]);
+            event.target.value = '';
+          }}
+        />
+        {!reading ? (
+          <button
+            type="button"
+            className="essay-input__attach material-upload__trigger"
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+          >
+            <Paperclip size={15} strokeWidth={1.9} aria-hidden="true" />
+            <span>{triggerLabel}</span>
+          </button>
+        ) : null}
+        {material && !reading ? (
+          <span className="essay-file">
+            {isImage
+              ? <ImageIcon size={14} strokeWidth={1.9} aria-hidden="true" />
+              : <FileText size={14} strokeWidth={1.9} aria-hidden="true" />}
+            <a
+              className="essay-file__name"
+              href={`/api/materials/${material.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={material.name}
+              aria-label={`查看原件 ${material.name}`}
+            >
+              {material.name}
+            </a>
+            {onRemove ? (
+              <button
+                type="button"
+                className="essay-file__remove"
+                disabled={disabled}
+                aria-label={`移除附件 ${material.name}`}
+                onClick={remove}
+              >
+                <X size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
+          </span>
+        ) : null}
+        {reading ? (
+          <div className="essay-input__reading">
             <span role="status">{readingLabel}</span>
-            <button type="button" className="chip-button material-upload__cancel" onClick={cancel}>
-              <X size={13} aria-hidden="true" />取消上传
-            </button>
+            <progress
+              className="upload-progress"
+              max={100}
+              value={phase === 'uploading' && progress !== undefined ? progress : undefined}
+              aria-label={`上传 ${filename}`}
+            />
+            <button type="button" className="essay-input__cancel" onClick={cancel}>取消</button>
           </div>
-          <progress
-            className="upload-progress"
-            max={100}
-            value={phase === 'uploading' && progress !== undefined ? progress : undefined}
-            aria-label={`上传 ${filename}`}
-          />
-        </div>
-      ) : null}
-
-      {message ? (
-        <p className={`material-upload__message is-${tone}`} role={status === 'error' ? 'alert' : 'status'}>
-          {status === 'success' && tone !== 'warning' ? <CheckCircle2 size={15} aria-hidden="true" /> : null}
-          {status === 'error' || tone === 'warning' ? <AlertCircle size={15} aria-hidden="true" /> : null}
-          <span>{message}</span>
+        ) : null}
+      </div>
+      {message && !reading ? (
+        <p className={`essay-input__note is-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+          {message}
         </p>
       ) : null}
     </div>

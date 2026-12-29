@@ -29,8 +29,7 @@ test.describe('对话与详细报告双核心', () => {
 
     await page.getByRole('link', { name: '作文报告', exact: true }).click();
     await expect(page).toHaveURL('/reports/new');
-    await expect(page.getByText('本次批改', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '作文信息', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '生成详细报告', exact: true })).toBeVisible();
     // 未获机构授权的账号保留表单和历史记录，但不能提交新报告。
     await expect(page.getByText(/机构试点功能，请联系机构管理员开通/)).toBeVisible();
     await expect(page.getByRole('button', { name: '生成详细报告', exact: true })).toBeDisabled();
@@ -51,8 +50,7 @@ test.describe('对话与详细报告双核心', () => {
     await page.goto(`/reports/${fixture.reportId}`);
     await page.getByRole('link', { name: '按建议修改' }).click();
     await expect(page).toHaveURL(`/reports/new?revise=${fixture.revisionId}`);
-    await expect(page.getByText('修改稿重新批改', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '修改作文内容', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '修改并生成新一版报告', exact: true })).toBeVisible();
     await expect(page.getByLabel('所答题目 *')).toHaveValue('比较孤独。');
     await expect(page.getByLabel('作文正文 *')).toHaveValue('比较分析正文'.repeat(20));
     await expect(page.getByRole('button', { name: '重新批改', exact: true })).toBeVisible();

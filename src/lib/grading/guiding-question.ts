@@ -33,6 +33,7 @@ const PURPOSE_INSTRUCTIONS: Record<MaterialPurpose, string> = {
     '- 去掉“所答题目：”“题目：”“Guiding question:”等标签、序号、页眉页脚、评分说明等无关内容；若有多条，提取最明确的一条作为主题目。',
     '- 若文档中没有可辨认的题目，返回 found=false，guidingQuestion 为空字符串。',
   ].join('\n'),
+  essay: '',
 };
 
 export const GUIDING_QUESTION_SYSTEM_PROMPT = `你是析文的作文材料整理助手，负责从学生上传的文档文字中提取「引导题」。

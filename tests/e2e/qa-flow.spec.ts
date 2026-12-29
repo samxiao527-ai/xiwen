@@ -155,7 +155,7 @@ test('免费升级边界、5 次配额与次日恢复', async ({ page }) => {
       if (accepted >= 5 && !nextDay) {
         return route.fulfill({
           status: 429, headers: { 'Retry-After': '86400' }, contentType: 'application/json',
-          body: JSON.stringify({ code: 'quota_exceeded', error: '今天的 5 次免费答疑已用完，明天再来。' }),
+          body: JSON.stringify({ code: 'quota_exceeded', error: '今天的 5 次答疑已用完，明天再来。' }),
         });
       }
       accepted += 1;

@@ -5,18 +5,20 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const items = [
-  { label: '反馈样例', href: '/#instant-report' },
+  { label: '学习分析', href: '/#learning-analysis' },
   { label: '产品能力', href: '/#capabilities' },
 ];
 
 export function MarketingNav({ session }: { session: ReactNode }) {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const isLoginPage = usePathname() === '/login';
+  const pathname = usePathname();
+  // 登录入口统一放在右上角导航；登录页本身不再重复显示登录。
+  const showSession = pathname !== '/login';
 
   return (
     <nav
-      className={`marketing-nav${isLoginPage ? ' is-login-page' : ''}`}
+      className="marketing-nav"
       aria-label="主导航"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return;
@@ -41,10 +43,7 @@ export function MarketingNav({ session }: { session: ReactNode }) {
             {item.label}
           </Link>
         ))}
-        {isLoginPage ? null : <div className="marketing-nav-session" onClick={() => setOpen(false)}>{session}</div>}
-        <Link className="marketing-nav-cta" href={isLoginPage ? '/' : 'mailto:samxiaolexora@outlook.com'} onClick={() => setOpen(false)}>
-          {isLoginPage ? '返回首页' : '机构试点'}
-        </Link>
+        {showSession ? <div className="marketing-nav-session" onClick={() => setOpen(false)}>{session}</div> : null}
       </div>
     </nav>
   );

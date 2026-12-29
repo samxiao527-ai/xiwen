@@ -26,21 +26,19 @@ function result(overrides: Partial<MaterialUploadResult> = {}): MaterialUploadRe
 }
 
 describe('材料上传结果反馈', () => {
-  it('上传原文并识别到引导题时，明确告知两个字段都已填入并提示核对', () => {
+  it('上传原文并识别到引导题时，只报告已提取字数', () => {
     const feedback = describeMaterialUpload('source', result({
       guidingQuestion: '广告如何引导读者关注产品？',
       guidingQuestionStatus: 'extracted',
     }));
     expect(feedback.tone).toBe('success');
-    expect(feedback.message).toContain('被分析原文');
-    expect(feedback.message).toContain('识别到引导题');
-    expect(feedback.message).toContain('核对');
+    expect(feedback.message).toMatch(/^已提取 \d+ 字$/);
   });
 
   it('原文文档中没有引导题时，不谎称已填入，提示手动填写', () => {
     const feedback = describeMaterialUpload('source', result());
     expect(feedback.tone).toBe('info');
-    expect(feedback.message).toContain('未在文档中识别到引导题');
+    expect(feedback.message).toContain('未识别到引导题');
     expect(feedback.message).toContain('手动填写');
     expect(feedback.message).not.toContain('已填入引导题');
   });
@@ -48,7 +46,7 @@ describe('材料上传结果反馈', () => {
   it('AI 识别不可用时保留原文提取结果，并提示手动填写引导题', () => {
     const feedback = describeMaterialUpload('source', result({ guidingQuestionStatus: 'unavailable' }));
     expect(feedback.tone).toBe('warning');
-    expect(feedback.message).toContain('被分析原文');
+    expect(feedback.message).toMatch(/^已提取 \d+ 字/);
     expect(feedback.message).toContain('暂不可用');
     expect(feedback.message).toContain('手动填写');
   });
@@ -64,11 +62,12 @@ describe('材料上传结果反馈', () => {
 });
 
 describe('材料元数据工具', () => {
-  it('只接受三种上传用途', () => {
+  it('接受原文、引导题、所答题目与作文正文四种上传用途', () => {
     expect(isMaterialPurpose('source')).toBe(true);
     expect(isMaterialPurpose('guiding')).toBe(true);
     expect(isMaterialPurpose('question')).toBe(true);
-    expect(isMaterialPurpose('essay')).toBe(false);
+    expect(isMaterialPurpose('essay')).toBe(true);
+    expect(isMaterialPurpose('other')).toBe(false);
     expect(isMaterialPurpose(null)).toBe(false);
   });
 

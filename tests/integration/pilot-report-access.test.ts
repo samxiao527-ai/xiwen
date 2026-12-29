@@ -372,7 +372,7 @@ describe('撤销后的历史数据与所有权边界', () => {
     expect(mocks.requirePilotReportAccess).not.toHaveBeenCalled();
   });
 
-  it('普通免费答疑不调用新报告闸门', async () => {
+  it('普通答疑不调用新报告闸门', async () => {
     mocks.requirePilotReportAccess.mockRejectedValue(denied());
     const decision = await coordinateChat({
       userId: 'user-1', message: '作者意图怎么写？',
@@ -385,11 +385,12 @@ describe('撤销后的历史数据与所有权边界', () => {
 });
 
 describe('用户错误文案', () => {
-  it('试点 403 说明新报告受限且历史与免费答疑保留，不包含价格', () => {
+  it('试点 403 说明新报告受限且历史报告与答疑保留，不包含价格', () => {
     const message = toUserErrorMessage(denied(), 'grading');
     expect(message).toContain('机构试点');
     expect(message).toContain('历史报告');
-    expect(message).toContain('免费答疑');
+    expect(message).toContain('历史报告与答疑仍可使用');
+    expect(message).not.toContain('免费');
     expect(message).not.toMatch(/99|699|购买|退款/);
   });
 });

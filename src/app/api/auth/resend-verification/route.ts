@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email: input.email!,
-      options: { emailRedirectTo: buildEmailRedirect(request, input.next, input.consent) },
+      options: { emailRedirectTo: buildEmailRedirect(request, input.next, input.consent, input.trainingConsent) },
     });
     if (error && !isExpectedMailOutcome(error)) {
       return isAuthRateLimit(error) ? authError('RATE_LIMITED', 60) : authError('AUTH_UNAVAILABLE');

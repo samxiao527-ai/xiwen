@@ -41,7 +41,26 @@ export async function POST(request: Request) {
     const extractionFile = ocrFile instanceof File && ocrFile.size > 0 ? ocrFile : file;
     validateUpload(file);
     validateUpload(extractionFile);
+    const mimeType = resolveMaterialMimeType(file.name, file.type);
+    const isImage = mimeType.startsWith('image/');
 
+    if (isImage && purpose === 'source') {
+      // 原文是照片/图片时只保存原件，不走 OCR 或引导题文字分析；评分时由视觉模型直接读图。
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const material = await saveMaterial(createSupabaseAdminClient(), user.id, {
+        bytes,
+        name: file.name,
+        mimeType,
+        size: bytes.byteLength,
+      });
+      return Response.json({ material, text: '', guidingQuestion: null, guidingQuestionStatus: 'unavailable' });
+    }
+
+    if (purpose === 'essay' && !isImage) {
+      return Response.json({ error: '作文正文上传仅支持 JPG、PNG、GIF、WEBP 图片' }, { status: 400 });
+    }
+
+    // 学生作文、引导题、所答题目图片必须先 OCR 成文字；失败则不保存、明确报错。
     let text: string;
     try {
       text = await extractUploadedText(extractionFile);
@@ -53,9 +72,13 @@ export async function POST(request: Request) {
     const material = await saveMaterial(createSupabaseAdminClient(), user.id, {
       bytes,
       name: file.name,
-      mimeType: resolveMaterialMimeType(file.name, file.type),
+      mimeType,
       size: bytes.byteLength,
     });
+
+    if (purpose === 'essay') {
+      return Response.json({ material, text, guidingQuestion: null, guidingQuestionStatus: 'not_found' });
+    }
 
     // 模型提取失败不阻断上传：原件与文字已保存，前端提示手动填写引导题。
     const extraction = await extractGuidingQuestionFromText(text, purpose);

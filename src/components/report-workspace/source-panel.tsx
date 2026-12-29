@@ -32,7 +32,7 @@ export function SourcePanel({ report, input, model, selectedAnchorId, onAnchorAc
             selectedAnchorId={selectedAnchorId}
             onActivate={onAnchorActivate}
           />
-        ) : (
+        ) : paper1Response?.sourceFile ? null : (
           <div className="report-workspace__empty" role="status">
             <h3>被分析原文暂不可用</h3>
             <p>这份旧报告没有可标准化的原文输入，已有评分与修改建议仍可完整查看。</p>

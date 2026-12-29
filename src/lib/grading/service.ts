@@ -5,19 +5,61 @@ import { validateCitationIds } from '@/lib/knowledge/citations';
 import { guardGeneratedText } from '@/lib/knowledge/sample-guard';
 import { GUIDE_VERSION } from '@/lib/domain';
 import { generateGradingCandidate } from '@/lib/ai';
+import { readMaterial } from '@/lib/material-store';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isImageMaterial, type MaterialRef } from './materials';
 import { buildGradingPrompt } from './prompt';
 import { verifyEssayEvidence, locateEssayEvidence, type EssayEvidence } from './evidence';
-import { parseAiGrading, parseGradingInput, type GradingInput, type GradingReport } from './schema';
+import {
+  parseAiGrading,
+  parseGradingInput,
+  type GradingImageAttachment,
+  type GradingImageRole,
+  type GradingInput,
+  type GradingReport,
+} from './schema';
 
-export interface GradingDependencies {
-  generate: (prompt: string, options?: { previousAttempts?: number }) => Promise<unknown>;
-  retrieve: typeof retrieveKnowledge;
+export interface GradingGenerationOptions {
+  previousAttempts?: number;
+  images?: GradingImageAttachment[];
 }
 
-const defaultDependencies: GradingDependencies = {
+export type GradingImageLoader = (
+  userId: string,
+  material: MaterialRef,
+) => Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+
+export interface GradingDependencies {
+  generate: (prompt: string, options?: GradingGenerationOptions) => Promise<unknown>;
+  retrieve: typeof retrieveKnowledge;
+  loadImage?: GradingImageLoader;
+}
+
+async function loadStoredImage(userId: string, material: MaterialRef): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+  const stored = await readMaterial(createSupabaseAdminClient(), userId, material.id);
+  if (!stored || !stored.mimeType.startsWith('image/')) return null;
+  return { bytes: stored.bytes, mimeType: stored.mimeType };
+}
+
+const defaultDependencies: GradingDependencies & { loadImage: GradingImageLoader } = {
   generate: generateGradingCandidate,
   retrieve: retrieveKnowledge,
+  loadImage: loadStoredImage,
 };
+
+/** 只有 Paper 1 的「被分析原文」图片直接交给视觉模型；学生作文必须先 OCR 成文字再批改。 */
+export function collectGradingImages(input: GradingInput): Array<{ role: GradingImageRole; responseIndex: number; material: MaterialRef }> {
+  const refs: Array<{ role: GradingImageRole; responseIndex: number; material: MaterialRef }> = [];
+  if (input.assessmentType !== 'paper1') return refs;
+  input.responses.forEach((response, responseIndex) => {
+    if (response.sourceFile && isImageMaterial(response.sourceFile)) {
+      refs.push({ role: 'source', responseIndex, material: response.sourceFile });
+    }
+  });
+  return refs;
+}
+
+const RETRIEVAL_FALLBACK_QUERY = 'IB 中文 A 语言与文学 写作评分 评分标准 文本分析 证据';
 
 function verifyOrLocateEvidence(content: string, evidence: EssayEvidence): EssayEvidence | null {
   if (verifyEssayEvidence(content, evidence)) return evidence;
@@ -33,9 +75,10 @@ export async function buildGradingReport(
   const input = parseGradingInput(rawInput);
   const rubrics = getLockedRubric(input.course, GUIDE_VERSION, input.assessmentType, input.level);
   const rubricChunks = getLockedRubricChunks(input.assessmentType);
+  const queryText = (parts: string[]) => parts.map((part) => part.trim()).filter(Boolean).join('\n') || RETRIEVAL_FALLBACK_QUERY;
   const queries = input.assessmentType === 'paper1'
-    ? input.responses.map((response) => `${response.guidingQuestion}\n${response.sourceText}\n${response.content.slice(0, 2_000)}`)
-    : [`${input.question}\n${input.works.join('\n')}\n${input.content.slice(0, 2_000)}`];
+    ? input.responses.map((response) => queryText([response.guidingQuestion, response.sourceText, response.content.slice(0, 2_000)]))
+    : [queryText([input.question, input.works.join('\n'), input.content.slice(0, 2_000)])];
   const retrieval = await Promise.all(queries.map((query) => dependencies.retrieve({
     query,
     assessmentType: input.assessmentType,
@@ -43,6 +86,17 @@ export async function buildGradingReport(
     sampleLimit: 3,
   })));
   const samples = retrieval.flatMap((result) => result.samples);
+  const imageRefs = collectGradingImages(input);
+  const loadImage = dependencies.loadImage ?? defaultDependencies.loadImage;
+  const images: GradingImageAttachment[] = await Promise.all(imageRefs.map(async (item) => {
+    const loaded = await loadImage(rawInput.userId, item.material);
+    if (!loaded) throw new Error('无法读取上传的图片原件，请重新上传');
+    return {
+      ...item,
+      material: { ...item.material, mimeType: loaded.mimeType },
+      bytes: loaded.bytes,
+    };
+  }));
   const basePrompt = buildGradingPrompt(input, rubrics, retrieval);
   let candidate;
   let lastEvidenceError: Error | undefined;
@@ -50,7 +104,7 @@ export async function buildGradingReport(
   let attemptPrompt = basePrompt;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     candidate = parseAiGrading(
-      await dependencies.generate(attemptPrompt, { ...options, previousAttempts: (options.previousAttempts ?? 0) + attempt }),
+      await dependencies.generate(attemptPrompt, { ...options, previousAttempts: (options.previousAttempts ?? 0) + attempt, images }),
       input.assessmentType,
       input.level,
     );
@@ -62,9 +116,10 @@ export async function buildGradingReport(
       if (content === undefined) throw new Error(`应答 ${response.responseIndex + 1} 不存在`);
       for (const criterion of response.criteria) {
         if (input.assessmentType === 'paper1' && responseInput && criterion.sourceEvidence) {
-          const sourceEvidence = verifyOrLocateEvidence(responseInput.sourceText, criterion.sourceEvidence);
+          const sourceBackedByImage = isImageMaterial(responseInput.sourceFile);
+          const sourceEvidence = responseInput.sourceText.trim() ? verifyOrLocateEvidence(responseInput.sourceText, criterion.sourceEvidence) : null;
           if (sourceEvidence) criterion.sourceEvidence = sourceEvidence;
-          else {
+          else if (!sourceBackedByImage) {
             lastEvidenceError = new Error(
               `原文证据核验失败：应答 ${response.responseIndex + 1} 的 ${criterion.criterion} 项 sourceEvidence.excerpt「${criterion.sourceEvidence.excerpt.slice(0, 80)}」未逐字命中第 ${criterion.sourceEvidence.paragraph} 段`,
             );
@@ -85,9 +140,10 @@ export async function buildGradingReport(
       for (const suggestion of candidate.suggestions) {
         const responseInput = input.responses[suggestion.responseIndex];
         if (!responseInput || !suggestion.sourceEvidence || !suggestion.essayEvidence) continue;
-        const sourceEvidence = verifyOrLocateEvidence(responseInput.sourceText, suggestion.sourceEvidence);
+        const sourceBackedByImage = isImageMaterial(responseInput.sourceFile);
+        const sourceEvidence = responseInput.sourceText.trim() ? verifyOrLocateEvidence(responseInput.sourceText, suggestion.sourceEvidence) : null;
         if (sourceEvidence) suggestion.sourceEvidence = sourceEvidence;
-        else {
+        else if (!sourceBackedByImage) {
           lastEvidenceError = new Error(
             `原文证据核验失败：应答 ${suggestion.responseIndex + 1} 的建议 sourceEvidence.excerpt「${suggestion.sourceEvidence.excerpt.slice(0, 80)}」未逐字命中第 ${suggestion.sourceEvidence.paragraph} 段`,
           );

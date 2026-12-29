@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowRight, Check, LockKeyhole, Mail } from 'lucide-react';
-import { CURRENT_TERMS_VERSION } from '@/lib/account/terms';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, CircleAlert, Eye, EyeOff, Info, LoaderCircle, MailCheck } from 'lucide-react';
+import { CURRENT_TERMS_VERSION, CURRENT_TRAINING_TERMS_VERSION } from '@/lib/account/terms';
 import { safeNext as sanitizeNext } from '@/lib/auth/auth-contract';
 import { Button } from '@/components/ui/button';
 import { StatusMessage } from '@/components/ui/status-message';
@@ -11,18 +11,32 @@ type AuthView = 'login' | 'register' | 'recovery';
 type AuthStatus = 'idle' | 'submitting' | 'resending' | 'success' | 'error';
 interface AuthApiResponse { ok?: boolean; next?: string; message?: string; code?: string }
 
+const REMEMBERED_EMAIL_KEY = 'lexora.login.remembered-email';
+
+function emailLooksValid(value: string) {
+  const email = value.trim();
+  return email.length > 0 && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export function RegistrationSuccess({ next, busy, onResend }: { next: string; busy: boolean; onResend: () => void }) {
   return (
     <div className="registration-success" id="auth-form-region" role="tabpanel" aria-label="注册成功指引">
+      <div className="registration-success__heading">
+        <span className="registration-success__icon" aria-hidden="true"><MailCheck size={20} strokeWidth={1.8} /></span>
+        <h2>完成邮箱验证</h2>
+      </div>
       <ol aria-label="注册后的验证步骤">
         <li>查收验证邮件并检查垃圾邮件。</li>
         <li>点击验证链接。</li>
         <li>验证后继续使用。</li>
       </ol>
-      <button type="button" className="auth-text-button auth-resend-button" disabled={busy} onClick={onResend}>
-        {busy ? '正在发送…' : '重新发送验证邮件'}
+      <a className="button button-primary registration-success__continue" href={next}>
+        验证后继续
+        <ArrowRight size={16} strokeWidth={1.8} aria-hidden="true" />
+      </a>
+      <button type="button" className="auth-text-button auth-resend-button" disabled={busy} aria-busy={busy} onClick={onResend}>
+        {busy ? <><LoaderCircle className="login-spinner" size={16} aria-hidden="true" />正在发送…</> : '重新发送验证邮件'}
       </button>
-      <a className="button button-primary" href={next}>验证后继续</a>
     </div>
   );
 }
@@ -33,15 +47,38 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [consent, setConsent] = useState(false);
+  const [rememberEmail, setRememberEmail] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [emailInvalid, setEmailInvalid] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
   const [consentInvalid, setConsentInvalid] = useState(false);
   const [passwordMismatch, setPasswordMismatch] = useState(false);
   const [status, setStatus] = useState<AuthStatus>('idle');
   const [registrationComplete, setRegistrationComplete] = useState(false);
   const [message, setMessage] = useState('');
   const [errorCode, setErrorCode] = useState('');
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
+  const consentRef = useRef<HTMLInputElement>(null);
   const safeNext = sanitizeNext(next);
   const busy = status === 'submitting' || status === 'resending';
+
+  useEffect(() => {
+    const restore = window.setTimeout(() => {
+      try {
+        const savedEmail = window.localStorage.getItem(REMEMBERED_EMAIL_KEY);
+        if (savedEmail && emailLooksValid(savedEmail)) {
+          setEmailInput(savedEmail);
+          setRememberEmail(true);
+        }
+      } catch {
+        // Storage can be unavailable in private browsing; the form still works without it.
+      }
+    }, 0);
+    return () => window.clearTimeout(restore);
+  }, []);
 
   if (email) {
     return (
@@ -55,21 +92,26 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
   if (!configured) {
     return (
       <section className="auth-panel auth-panel-unconfigured" aria-labelledby="login-heading">
-        <div className="auth-intro">
-          <p className="auth-kicker"><LockKeyhole size={16} aria-hidden="true" />个人学习档案</p>
-          <h1 id="login-heading">登录后保存你的学习轨迹</h1>
-          <p>演示环境尚未配置 Supabase。请设置 NEXT_PUBLIC_SUPABASE_URL 与 NEXT_PUBLIC_SUPABASE_ANON_KEY 后重新启动；在此之前可以先查看样例报告。</p>
+        <div className="lex-auth-card auth-message-card">
+          <h2 id="login-heading" className="auth-heading">登录服务暂时不可用</h2>
+          <p className="auth-notice">析文正在维护，暂时无法登录，请稍后重试。</p>
         </div>
       </section>
     );
   }
 
   function changeView(nextView: AuthView) {
+    if (busy) return;
     setView(nextView);
     setRegistrationComplete(false);
     setPassword('');
     setConfirmPassword('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    setEmailInvalid(false);
+    setPasswordError('');
     setPasswordMismatch(false);
+    setConsent(false);
     setConsentInvalid(false);
     setStatus('idle');
     setMessage('');
@@ -79,34 +121,74 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
   function clearPasswords() {
     setPassword('');
     setConfirmPassword('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
   }
 
   function showError(data: AuthApiResponse | null, fallback = '认证服务暂时不可用，请稍后重试。') {
     clearPasswords();
+    setPasswordError('');
+    setPasswordMismatch(false);
     setErrorCode(data?.code ?? '');
     setMessage(data?.message ?? fallback);
     setStatus('error');
   }
 
+  function saveRememberedEmail(remember: boolean, value: string) {
+    try {
+      if (remember) window.localStorage.setItem(REMEMBERED_EMAIL_KEY, value);
+      else window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    } catch {
+      // Remembering the email is a convenience, never a requirement for signing in.
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (view === 'register' && password !== confirmPassword) {
-      setPasswordMismatch(true);
+    if (busy) return;
+
+    const normalizedEmail = emailInput.trim();
+    if (!emailLooksValid(normalizedEmail)) {
+      setEmailInvalid(true);
+      emailRef.current?.focus();
       return;
     }
-    if (view === 'register' && !consent) {
-      setConsentInvalid(true);
-      return;
+    if (view !== 'recovery') {
+      if (!password) {
+        setPasswordError('请输入密码。');
+        passwordRef.current?.focus();
+        return;
+      }
+      if (password.length < 10) {
+        setPasswordError('密码至少需要 10 位字符。');
+        passwordRef.current?.focus();
+        return;
+      }
     }
+    if (view === 'register') {
+      if (password !== confirmPassword) {
+        setPasswordMismatch(true);
+        confirmPasswordRef.current?.focus();
+        return;
+      }
+      if (!consent) {
+        setConsentInvalid(true);
+        consentRef.current?.focus();
+        return;
+      }
+    }
+
     setStatus('submitting');
     setMessage('');
     setErrorCode('');
     const endpoint = view === 'login' ? '/api/auth/login' : view === 'register' ? '/api/auth/register' : '/api/auth/recovery';
     const body = view === 'recovery'
-      ? { email: emailInput.trim(), next: safeNext }
+      ? { email: normalizedEmail, next: safeNext }
       : {
-          email: emailInput.trim(), password, next: safeNext,
-          ...(view === 'register' ? { consent: CURRENT_TERMS_VERSION } : {}),
+          email: normalizedEmail, password, next: safeNext,
+          ...(view === 'register'
+            ? { consent: CURRENT_TERMS_VERSION, trainingConsent: CURRENT_TRAINING_TERMS_VERSION }
+            : consent ? { trainingConsent: CURRENT_TRAINING_TERMS_VERSION } : {}),
         };
     try {
       const response = await fetch(endpoint, {
@@ -117,10 +199,21 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
       });
       const data = await response.json().catch(() => null) as AuthApiResponse | null;
       if (!response.ok) {
+        if (data?.code === 'CONSENT_REQUIRED') {
+          // 已同意当前版本数据训练条款的老用户无需勾选；其余用户必须勾选后重新提交。
+          // 错误提示只显示在勾选框下方，保留已输入的密码便于直接重试。
+          setErrorCode(data.code);
+          setMessage('');
+          setConsentInvalid(true);
+          setStatus('idle');
+          consentRef.current?.focus();
+          return;
+        }
         showError(data);
         return;
       }
       if (view === 'login') {
+        saveRememberedEmail(rememberEmail, normalizedEmail);
         clearPasswords();
         window.location.assign(data?.next ?? '/chat');
         return;
@@ -135,6 +228,7 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
   }
 
   async function resendVerification() {
+    if (busy) return;
     setStatus('resending');
     setMessage('');
     try {
@@ -142,7 +236,10 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         cache: 'no-store',
-        body: JSON.stringify({ email: emailInput.trim(), next: safeNext, consent: CURRENT_TERMS_VERSION }),
+        body: JSON.stringify({
+          email: emailInput.trim(), next: safeNext,
+          ...(consent ? { consent: CURRENT_TERMS_VERSION, trainingConsent: CURRENT_TRAINING_TERMS_VERSION } : {}),
+        }),
       });
       const data = await response.json().catch(() => null) as AuthApiResponse | null;
       if (!response.ok) {
@@ -156,131 +253,178 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
     }
   }
 
-  const heading = view === 'login' ? '使用邮箱登录' : view === 'register' ? '创建学习档案' : '找回密码';
-  const description = view === 'login'
-    ? '输入邮箱和密码，继续你的学习。'
-    : view === 'register'
-      ? '设置密码并完成邮箱验证后，即可开始使用。'
-      : '忘记密码，或既有账号首次设置密码，都可以从这里开始。';
+  const submitLabel = status === 'submitting'
+    ? view === 'login' ? '正在登录…' : view === 'register' ? '正在创建账号…' : '正在发送…'
+    : view === 'login' ? '登录' : view === 'register' ? '注册并发送验证邮件' : '发送恢复邮件';
 
   return (
-    <section className="auth-panel" aria-labelledby="login-heading">
-      <div className="auth-intro">
-        <p className="auth-kicker"><LockKeyhole size={15} aria-hidden="true" />个人学习档案</p>
-        <h1 id="login-heading">登录后保存你的学习轨迹</h1>
-        <p className="auth-lede">详细报告权限由机构为试点账号开通；注册后仍可使用免费答疑并保留历史学习记录。</p>
-        {authMessage ? <p className="auth-lede">{authMessage}</p> : null}
-        <ul className="auth-benefits">
-          <li><Check size={15} aria-hidden="true" />邮箱验证后安全登录</li>
-          <li><Check size={15} aria-hidden="true" />作文与报告仅本人可见</li>
-        </ul>
-        <ul className="auth-trail" aria-label="登录后可继续查看的内容">
-          <li><strong>作文与修改稿</strong><p>从原稿到修改稿，随时回看。</p></li>
-          <li><strong>详细报告</strong><p>评分、批注与建议集中保存。</p></li>
-          <li><strong>学习答疑</strong><p>带着作文与报告继续追问。</p></li>
-        </ul>
-      </div>
-      <div className="auth-form-wrap">
-        {view !== 'recovery' ? (
-          <div className="auth-view-tabs" role="tablist" aria-label="登录或注册" onKeyDown={(event) => {
-            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-              event.preventDefault();
-              changeView(view === 'login' ? 'register' : 'login');
-            }
-          }}>
-            <button type="button" role="tab" aria-selected={view === 'login'} aria-controls="auth-form-region" onClick={() => changeView('login')}>登录</button>
-            <button type="button" role="tab" aria-selected={view === 'register'} aria-controls="auth-form-region" onClick={() => changeView('register')}>注册</button>
+    <section className="auth-panel" aria-labelledby={view === 'recovery' ? 'login-heading' : `auth-tab-${view}`}>
+      <div className="lex-auth-card">
+        {authMessage ? (
+          <div className="auth-notice" role="status">
+            <Info size={17} strokeWidth={1.8} aria-hidden="true" />
+            <span>{authMessage}</span>
           </div>
         ) : null}
-        <div className="auth-form-heading"><h2>{heading}</h2><span>{description}</span></div>
-        {view === 'register' && registrationComplete ? (
-          <RegistrationSuccess next={safeNext} busy={busy} onResend={() => void resendVerification()} />
-        ) : (
-        <form onSubmit={submit} className="login-form" id="auth-form-region" role="tabpanel" aria-label="账户认证">
-          <div className="field">
-            <label htmlFor="login-email">邮箱</label>
-            <div className="input-with-icon">
-              <Mail size={18} aria-hidden="true" />
+
+        <div className="auth-form-wrap">
+          {view !== 'recovery' ? (
+            <div className="auth-view-tabs" role="tablist" aria-label="登录或注册" onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                changeView(view === 'login' ? 'register' : 'login');
+              }
+            }}>
+              <button type="button" role="tab" id="auth-tab-login" aria-selected={view === 'login'} aria-controls="auth-form-region" disabled={busy} onClick={() => changeView('login')}>登录</button>
+              <button type="button" role="tab" id="auth-tab-register" aria-selected={view === 'register'} aria-controls="auth-form-region" disabled={busy} onClick={() => changeView('register')}>注册</button>
+            </div>
+          ) : <h2 id="login-heading" className="auth-heading">找回密码</h2>}
+
+          {status === 'error' || (status === 'resending' && errorCode === 'EMAIL_NOT_CONFIRMED') ? (
+            <div className="auth-feedback">
+              {status === 'error' ? <StatusMessage tone="error">{message}</StatusMessage> : null}
+              {errorCode === 'EMAIL_NOT_CONFIRMED' ? (
+                <button type="button" className="auth-text-button auth-resend-button" disabled={busy} onClick={resendVerification}>
+                  {status === 'resending' ? '正在发送…' : '重新发送验证邮件'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {view === 'register' && registrationComplete ? (
+            <>
+              <RegistrationSuccess next={safeNext} busy={busy} onResend={() => void resendVerification()} />
+              {message && status === 'success' ? <div className="auth-feedback auth-feedback--bottom"><StatusMessage tone="success">{message}</StatusMessage></div> : null}
+            </>
+          ) : (
+          <>
+          <form onSubmit={submit} className="login-form" id="auth-form-region" role="tabpanel" aria-label="账户认证" noValidate>
+            <div className="field">
+              <label htmlFor="login-email">邮箱</label>
               <input
+                ref={emailRef}
                 id="login-email" name="email" type="email" inputMode="email" autoComplete="username"
-                autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="next" maxLength={254} required
+                autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="next" maxLength={254} required disabled={busy}
                 aria-invalid={emailInvalid} aria-describedby={emailInvalid ? 'login-email-error' : undefined}
                 value={emailInput}
                 onChange={(event) => {
-                  setEmailInput(event.target.value);
-                  if (event.target.validity.valid) setEmailInvalid(false);
-                  if (status === 'error') setStatus('idle');
+                  const value = event.target.value;
+                  setEmailInput(value);
+                  if (emailInvalid && emailLooksValid(value)) setEmailInvalid(false);
+                  if (status === 'error') { setStatus('idle'); setMessage(''); }
                 }}
-                onBlur={(event) => setEmailInvalid(!event.currentTarget.validity.valid)}
-                onInvalid={() => setEmailInvalid(true)} placeholder="you@example.com"
+                onBlur={(event) => setEmailInvalid(!emailLooksValid(event.currentTarget.value))}
+                placeholder="you@example.com"
               />
+              {emailInvalid ? <span className="field-error" id="login-email-error"><CircleAlert size={14} strokeWidth={1.9} aria-hidden="true" />请输入有效邮箱，例如 you@example.com。</span> : null}
             </div>
-            {emailInvalid ? <span className="field-error" id="login-email-error">请输入有效邮箱，例如 you@example.com。</span> : null}
-          </div>
-          {view !== 'recovery' ? (
-            <div className="field">
-              <label htmlFor="login-password">密码</label>
-              {view === 'register' ? <span className="field-hint">10–72 位字符，请使用独特且不易猜测的密码</span> : null}
-              <div className="input-with-icon">
-                <LockKeyhole size={18} aria-hidden="true" />
-                <input
-                  id="login-password" name="password" type="password" autoComplete={view === 'register' ? 'new-password' : 'current-password'}
-                  minLength={view === 'register' ? 10 : undefined} maxLength={72} required value={password}
-                  onChange={(event) => { setPassword(event.target.value); if (status === 'error') setStatus('idle'); }}
-                  placeholder={view === 'register' ? '设置登录密码' : '输入登录密码'}
-                />
-              </div>
-            </div>
-          ) : null}
-          {view === 'register' ? (
-            <>
+
+            {view !== 'recovery' ? (
               <div className="field">
-                <label htmlFor="confirm-password">确认密码</label>
-                <div className="input-with-icon">
-                  <LockKeyhole size={18} aria-hidden="true" />
-                  <input
-                    id="confirm-password" name="confirmPassword" type="password" autoComplete="new-password"
-                    minLength={10} maxLength={72} required value={confirmPassword}
-                    aria-invalid={passwordMismatch} aria-describedby={passwordMismatch ? 'confirm-password-error' : undefined}
-                    onChange={(event) => { setConfirmPassword(event.target.value); setPasswordMismatch(false); }}
-                    placeholder="再次输入密码"
-                  />
+                <div className="field-label-row">
+                  <label htmlFor="login-password">密码</label>
+                  {view === 'register' ? <span className="field-hint" id="login-password-hint">10–72 位字符</span> : null}
                 </div>
-                {passwordMismatch ? <span className="field-error" id="confirm-password-error">两次输入的密码不一致。</span> : null}
+                <div className="login-input">
+                  <input
+                    ref={passwordRef}
+                    id="login-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={view === 'register' ? 'new-password' : 'current-password'}
+                    minLength={view === 'register' ? 10 : undefined} maxLength={72} required value={password} disabled={busy}
+                    aria-invalid={Boolean(passwordError)} aria-describedby={passwordError ? 'login-password-error' : view === 'register' ? 'login-password-hint' : undefined}
+                    placeholder="YourPass123"
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      if (passwordError) setPasswordError('');
+                      if (passwordMismatch) setPasswordMismatch(false);
+                      if (status === 'error') { setStatus('idle'); setMessage(''); }
+                    }}
+                  />
+                  <button type="button" className="login-password-toggle" aria-label={showPassword ? '隐藏密码' : '显示密码'} aria-pressed={showPassword} aria-controls="login-password" disabled={busy} onClick={() => setShowPassword((visible) => !visible)}>
+                    {showPassword ? <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" /> : <Eye size={18} strokeWidth={1.75} aria-hidden="true" />}
+                  </button>
+                </div>
+                {passwordError ? <span className="field-error" id="login-password-error"><CircleAlert size={14} strokeWidth={1.9} aria-hidden="true" />{passwordError}</span> : null}
               </div>
-              <label className="consent-check" htmlFor="login-consent">
-                <input
-                  id="login-consent" name="consent" type="checkbox" aria-required="true"
-                  aria-invalid={consentInvalid} aria-describedby={consentInvalid ? 'login-consent-error' : undefined}
-                  checked={consent}
-                  onChange={(event) => { setConsent(event.target.checked); if (event.target.checked) setConsentInvalid(false); }}
-                />
-                <span>我已阅读并同意<a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a>和<a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a></span>
-              </label>
-              {consentInvalid ? <span className="field-error" id="login-consent-error">请先阅读并同意相关条款。</span> : null}
-            </>
+            ) : null}
+
+            {view === 'register' ? (
+              <>
+                <div className="field">
+                  <label htmlFor="confirm-password">确认密码</label>
+                  <div className="login-input">
+                    <input
+                      ref={confirmPasswordRef}
+                      id="confirm-password" name="confirmPassword" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password"
+                      minLength={10} maxLength={72} required value={confirmPassword} disabled={busy}
+                      aria-invalid={passwordMismatch} aria-describedby={passwordMismatch ? 'confirm-password-error' : undefined}
+                      onChange={(event) => { setConfirmPassword(event.target.value); setPasswordMismatch(false); }}
+                      placeholder="YourPass123"
+                    />
+                    <button type="button" className="login-password-toggle" aria-label={showConfirmPassword ? '隐藏确认输入' : '显示确认输入'} aria-pressed={showConfirmPassword} aria-controls="confirm-password" disabled={busy} onClick={() => setShowConfirmPassword((visible) => !visible)}>
+                      {showConfirmPassword ? <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" /> : <Eye size={18} strokeWidth={1.75} aria-hidden="true" />}
+                    </button>
+                  </div>
+                  {passwordMismatch ? <span className="field-error" id="confirm-password-error"><CircleAlert size={14} strokeWidth={1.9} aria-hidden="true" />两次输入的密码不一致。</span> : null}
+                </div>
+              </>
+            ) : null}
+
+            {view !== 'recovery' ? (
+              <>
+                <div className="consent-check">
+                  <input
+                    ref={consentRef}
+                    id="login-consent" name={view === 'register' ? 'consent' : 'trainingConsent'} type="checkbox" aria-required={view === 'register' ? 'true' : undefined} disabled={busy}
+                    aria-invalid={consentInvalid} aria-describedby={consentInvalid ? 'login-consent-error' : undefined}
+                    checked={consent}
+                    onChange={(event) => { setConsent(event.target.checked); if (event.target.checked) setConsentInvalid(false); }}
+                  />
+                  {view === 'register' ? (
+                    <span>
+                      <label htmlFor="login-consent">我已阅读并同意</label>
+                      <a href="/terms" target="_blank" rel="noopener noreferrer">服务条款</a>、
+                      <a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>和
+                      <a href="/terms/training" target="_blank" rel="noopener noreferrer">数据训练条款</a>
+                    </span>
+                  ) : (
+                    <span>
+                      <label htmlFor="login-consent">我已阅读并同意</label>
+                      <a href="/terms/training" target="_blank" rel="noopener noreferrer">数据训练条款</a>
+                    </span>
+                  )}
+                </div>
+                {consentInvalid ? (
+                  <span className="field-error field-error--consent" id="login-consent-error">
+                    <CircleAlert size={14} strokeWidth={1.9} aria-hidden="true" />
+                    {view === 'register' ? '请先阅读并同意相关条款。' : '请先阅读并勾选同意《数据训练条款》，再登录。'}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
+
+            {view === 'login' ? (
+              <div className="login-form__options">
+                <label className="auth-remember" htmlFor="login-remember">
+                  <input id="login-remember" name="rememberEmail" type="checkbox" checked={rememberEmail} disabled={busy} onChange={(event) => setRememberEmail(event.target.checked)} />
+                  <span>记住账号</span>
+                </label>
+                <button type="button" className="auth-text-button" disabled={busy} onClick={() => changeView('recovery')}>忘记密码</button>
+              </div>
+            ) : null}
+
+            <Button type="submit" className="login-submit" disabled={busy} aria-busy={status === 'submitting'}>
+              {status === 'submitting' ? <LoaderCircle className="login-spinner" size={18} aria-hidden="true" /> : null}
+              {submitLabel}
+              {status !== 'submitting' ? <ArrowRight size={17} strokeWidth={1.8} aria-hidden="true" /> : null}
+            </Button>
+          </form>
+          {view === 'recovery' ? (
+            <div className="auth-secondary-actions"><button type="button" className="auth-text-button" disabled={busy} onClick={() => changeView('login')}>返回登录</button></div>
           ) : null}
-          <Button type="submit" disabled={busy}>
-            {status === 'submitting' ? '正在提交…' : view === 'login' ? '登录' : view === 'register' ? '注册并发送验证邮件' : '发送恢复邮件'}
-            <ArrowRight size={17} aria-hidden="true" />
-          </Button>
-        </form>
-        )}
-        {view === 'login' ? (
-          <div className="auth-secondary-actions">
-            <button type="button" className="auth-text-button" onClick={() => changeView('recovery')}>忘记密码／首次设置密码</button>
-          </div>
-        ) : null}
-        {view === 'recovery' ? (
-          <div className="auth-secondary-actions"><button type="button" className="auth-text-button" onClick={() => changeView('login')}>返回登录</button></div>
-        ) : null}
-        <p className="auth-privacy">{view === 'recovery' ? '验证邮件中的链接仅用于本次密码重设，并会在短时间内失效。' : '密码只用于安全认证，不会保存在浏览器存储中。'}</p>
-        {message && (status === 'success' || status === 'error') ? <StatusMessage tone={status === 'success' ? 'success' : 'error'}>{message}</StatusMessage> : null}
-        {errorCode === 'EMAIL_NOT_CONFIRMED' ? (
-          <button type="button" className="auth-text-button auth-resend-button" disabled={busy} onClick={resendVerification}>
-            {status === 'resending' ? '正在发送…' : '重新发送验证邮件'}
-          </button>
-        ) : null}
+          {message && status === 'success' ? <div className="auth-feedback auth-feedback--bottom"><StatusMessage tone="success">{message}</StatusMessage></div> : null}
+          </>
+          )}
+        </div>
       </div>
     </section>
   );

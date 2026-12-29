@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import { splitEssayParagraphs } from '@/lib/grading/evidence';
+import { isImageMaterial } from '@/lib/grading/materials';
 import { buildWorkspaceResponse, getResponseContent } from '@/lib/grading/report-workspace';
 import { criterionTitles } from '@/lib/grading/criteria';
 import { citationLabel } from '@/lib/knowledge/citations';
@@ -26,6 +27,9 @@ export function ReportPrintContent({ report, input, title }: {
         const paragraphs = splitEssayParagraphs(content ?? '');
         const paper1Response = input?.assessmentType === 'paper1' ? input.responses[responseIndex] : null;
         const sourceParagraphs = splitEssayParagraphs(paper1Response?.sourceText ?? '');
+        const sourceImage = isImageMaterial(paper1Response?.sourceFile) ? paper1Response?.sourceFile : null;
+        const contentFile = input?.assessmentType === 'paper1' ? paper1Response?.contentFile : input?.contentFile;
+        const essayImage = isImageMaterial(contentFile) ? contentFile : null;
         return (
           <Fragment key={`documents-${responseIndex}`}>
             {paper1 ? (
@@ -33,7 +37,7 @@ export function ReportPrintContent({ report, input, title }: {
                 <h2 id={`print-source-${responseIndex}`}>{multipleResponses ? `应答 ${responseIndex + 1} · ` : ''}被分析原文</h2>
                 {sourceParagraphs.length ? sourceParagraphs.map((paragraph, index) => (
                   <p className="report-print__source-paragraph" key={index}>{paragraph}</p>
-                )) : <p>被分析原文暂不可用</p>}
+                )) : sourceImage ? <p>被分析原文原件：{sourceImage.name}</p> : <p>被分析原文暂不可用</p>}
               </section>
             ) : null}
             <section className="report-print__essay" aria-labelledby={`print-essay-${responseIndex}`}>
@@ -53,7 +57,7 @@ export function ReportPrintContent({ report, input, title }: {
               ) : null}
               {paragraphs.length ? paragraphs.map((paragraph, index) => (
                 <p className="report-print__paragraph" key={index}>{paragraph}</p>
-              )) : <p>学生稿暂不可用</p>}
+              )) : essayImage ? <p>学生稿原件：{essayImage.name}</p> : <p>学生稿暂不可用</p>}
             </section>
           </Fragment>
         );

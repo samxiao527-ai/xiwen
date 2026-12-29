@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ArrowUp, BookOpenText, Paperclip, Sparkles, Square } from 'lucide-react';
+import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import type { ObjectPointer } from '@/lib/chat/schema';
 import { Button } from '@/components/ui/button';
 import { AttachmentChip, type AttachmentChipState } from './attachment-chip';
@@ -83,8 +83,6 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
   const [seenKey, setSeenKey] = useState(draftKey);
   const [uploadNotice, setUploadNotice] = useState('');
   const [sendPressed, setSendPressed] = useState(false);
-  const [deepGrade, setDeepGrade] = useState(true);
-  const [useEvidence, setUseEvidence] = useState(false);
   const attachmentsRef = useRef(attachments);
   const draftKeyRef = useRef(draftKey);
   draftKeyRef.current = draftKey;
@@ -289,28 +287,6 @@ export const ChatComposer = forwardRef<ChatComposerRef, ChatComposerProps>(funct
         }}
       />
       <div className="composer-row">
-        <div className="composer-modes" role="group" aria-label="回答方式">
-          <button
-            type="button"
-            className="composer-mode"
-            aria-pressed={deepGrade}
-            title="按 IB 评分标准展开分析，并给出可执行的修改方向"
-            onClick={() => setDeepGrade((current) => !current)}
-          >
-            <Sparkles aria-hidden="true" />
-            <span>深度批改</span>
-          </button>
-          <button
-            type="button"
-            className="composer-mode"
-            aria-pressed={useEvidence}
-            title="优先引用作品原文或可核查的出处，并标注证据位置"
-            onClick={() => setUseEvidence((current) => !current)}
-          >
-            <BookOpenText aria-hidden="true" />
-            <span>作品证据</span>
-          </button>
-        </div>
         <span className="composer-row-spacer" aria-hidden="true" />
         <div className="composer-attach-wrap">
           <button

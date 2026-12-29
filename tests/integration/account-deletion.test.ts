@@ -57,7 +57,7 @@ vi.mock('@/lib/supabase/admin', async (importOriginal) => {
 });
 
 import { POST as deleteAccountRoute } from '@/app/api/account/delete/route';
-import { CURRENT_TERMS_VERSION } from '@/lib/account/terms';
+import { CURRENT_TERMS_VERSION, CURRENT_TRAINING_TERMS_VERSION } from '@/lib/account/terms';
 
 let admin: SupabaseClient;
 let userId: string;
@@ -152,6 +152,10 @@ async function seedStudentContent(ownerId: string) {
     user_id: ownerId, terms_version: CURRENT_TERMS_VERSION,
   });
   if (consentError) throw consentError;
+  const { error: trainingConsentError } = await admin.from('training_consent_records').insert({
+    user_id: ownerId, terms_version: CURRENT_TRAINING_TERMS_VERSION,
+  });
+  if (trainingConsentError) throw trainingConsentError;
   // 历史导出记录仍需在注销时随用户数据一并清理。
   const { error: exportError } = await admin.from('account_exports').insert({
     user_id: ownerId, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
@@ -163,7 +167,7 @@ async function seedStudentContent(ownerId: string) {
 const USER_TABLES = [
   'essays', 'essay_revisions', 'reports', 'conversations', 'messages', 'attachments',
   'learning_memories', 'memory_sources', 'tasks', 'analysis_task_revisions', 'essay_observations',
-  'usage_counters', 'usage_reservations', 'usage_events', 'consent_records', 'account_exports',
+  'usage_counters', 'usage_reservations', 'usage_events', 'consent_records', 'training_consent_records', 'account_exports',
 ] as const;
 
 async function countByUser(table: string, ownerId: string) {

@@ -4,6 +4,8 @@ import { Fragment } from 'react';
 import type { GradingReport } from '@/lib/grading/schema';
 import type { EvidenceAnchor, ReportAnchor, WorkspaceParagraph, WorkspaceResponse } from '@/lib/grading/report-workspace';
 import { criterionTitles } from '@/lib/grading/criteria';
+import { MaterialOriginal } from '@/components/material-attachment';
+import type { MaterialRef } from '@/lib/grading/materials';
 
 type TextSide = 'source' | 'essay';
 
@@ -99,7 +101,6 @@ function ParagraphContent({ paragraph, side, selectedAnchorId, onActivate }: {
           aria-label={`本段 ${inlineEvidence.length} 条批注聚合到段尾`}
         >
           {inlineEvidence.map((anchor) => {
-            const evidence = side === 'source' ? anchor.criterion.sourceEvidence : anchor.criterion.essayEvidence;
             const target = anchorTarget(anchor, side);
             return (
               <span
@@ -110,10 +111,8 @@ function ParagraphContent({ paragraph, side, selectedAnchorId, onActivate }: {
                 <AnchorMarker anchor={anchor} side={side} selected={selectedAnchorId === anchor.id} onActivate={onActivate} />
                 <span className="report-workspace__marker-summary-detail">
                   <span className="report-workspace__marker-summary-meta">
-                    {criterionTitles[anchor.criterion.criterion]} · {anchor.criterion.score} / {anchor.criterion.maxScore}{evidence && target ? ` · 第 ${target.paragraph} 段` : ''}
+                    {criterionTitles[anchor.criterion.criterion]} · {anchor.criterion.score} / {anchor.criterion.maxScore}{target ? ` · 第 ${target.paragraph} 段` : ''}
                   </span>
-                  {evidence ? <span className="report-workspace__marker-summary-evidence">“{evidence.excerpt}”</span> : null}
-                  <span className="report-workspace__marker-summary-reason">{anchor.criterion.reason}</span>
                 </span>
               </span>
             );
@@ -162,9 +161,10 @@ export function DocumentParagraphs({ paragraphs, side, selectedAnchorId, onActiv
   );
 }
 
-export function EssayPanel({ report, model, selectedAnchorId, onAnchorActivate }: {
+export function EssayPanel({ report, model, material, selectedAnchorId, onAnchorActivate }: {
   report: GradingReport;
   model: WorkspaceResponse;
+  material?: MaterialRef | null;
   selectedAnchorId: string | null;
   onAnchorActivate: (anchor: ReportAnchor) => void;
 }) {
@@ -177,13 +177,14 @@ export function EssayPanel({ report, model, selectedAnchorId, onAnchorActivate }
         <h2 id="essay-panel-heading">学生稿</h2>
       </header>
       <div className="report-workspace__essay-scroll" key={responseIndex}>
-        {!hasContent ? (
+        {material ? <MaterialOriginal material={material} heading={report.assessmentType === 'paper1' ? '学生稿原件' : '作文正文原件'} /> : null}
+        {hasContent ? (
+          <DocumentParagraphs paragraphs={model.paragraphs} side="essay" selectedAnchorId={selectedAnchorId} onActivate={onAnchorActivate} />
+        ) : material ? null : (
           <div className="report-workspace__empty" role="status">
             <h3>{report.assessmentType === 'paper1' ? '学生稿暂不可用' : '原文暂不可用'}</h3>
             <p>这份旧报告没有可标准化的作文输入，评分与修改建议仍可完整查看。</p>
           </div>
-        ) : (
-          <DocumentParagraphs paragraphs={model.paragraphs} side="essay" selectedAnchorId={selectedAnchorId} onActivate={onAnchorActivate} />
         )}
       </div>
       <span className="visually-hidden" aria-live="polite">{report.responses.length > 1 ? `当前显示应答 ${responseIndex + 1} 的学生稿` : ''}</span>

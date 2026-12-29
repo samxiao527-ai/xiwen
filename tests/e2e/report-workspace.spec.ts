@@ -26,12 +26,15 @@ test('样例三联支持标准与建议双证据定位、取消和标签状态�
   await expect(page.locator('[data-source-text]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '按建议修改' })).toHaveCount(0);
   const banner = page.locator('.sample-banner');
-  await expect(banner.getByRole('link', { name: '免费答疑', exact: true })).toHaveAttribute('href', '/chat');
-  await expect(banner.getByRole('link', { name: '机构试点详细批改', exact: true })).toHaveAttribute('href', '/reports/new');
+  await expect(banner).toContainText('这是一份样例报告，作文为虚构');
+  await expect(banner).toContainText('详细批改目前面向机构试点账号开放');
+  await expect(banner.getByRole('link')).toHaveCount(0);
   const sampleActions = page.locator('.report-workspace__actions');
-  await expect(sampleActions.getByRole('link', { name: '免费答疑', exact: true })).toHaveAttribute('href', '/chat');
-  await expect(sampleActions.getByRole('link', { name: '机构试点详细批改', exact: true })).toHaveAttribute('href', '/reports/new');
-  await expect(page.getByRole('link', { name: /登录后批改/ })).toHaveCount(0);
+  await expect(sampleActions.getByRole('link')).toHaveCount(1);
+  await expect(sampleActions.getByRole('link', { name: '登录后继续使用', exact: true })).toHaveAttribute('href', '/login');
+  await expect(sampleActions.getByRole('button', { name: '导出 PDF', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '免费答疑', exact: true })).toHaveCount(0);
+  await expect(page.locator('.report-workspace__source-panel .report-workspace__marker-summary-evidence')).toHaveCount(0);
 
   await page.getByRole('button', { name: evidenceMarker('B'), exact: true }).click();
   await expect(page.getByRole('tab', { name: '段落批注 4' })).toHaveAttribute('aria-selected', 'true');

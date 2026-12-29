@@ -35,15 +35,10 @@
 
 /* Report creation */
 .report-new-shell { display: flex; align-items: flex-start; inline-size: 100%; min-block-size: calc(100dvh - var(--header-height)); }
-.report-new-main { order: 1; flex: 1; min-inline-size: 0; padding: 40px clamp(24px, 5vw, 72px) 72px; }
-.report-new-header, .report-new-main > .composer { max-inline-size: 840px; margin-inline: auto; }
-.report-new-header { margin-block-end: 28px; padding-block-end: 20px; border-block-end: 1px solid var(--color-border); }
-.report-new-header h1 { margin-block: 8px 10px; font-size: 30px; letter-spacing: -.025em; }
-.report-new-header > p:last-child { max-inline-size: 680px; color: var(--color-text-secondary); font-size: 14px; line-height: 1.75; }
+.report-new-main { order: 1; flex: 1; min-inline-size: 0; padding: 56px clamp(24px, 5vw, 72px) 96px; }
+.report-new-header, .report-new-main > .composer { max-inline-size: 820px; margin-inline: auto; }
+.report-new-header { margin-block-end: 36px; }
 .report-new-main > .composer { margin-block-end: 0; }
-.report-new-main .section-heading { margin-block-end: 24px; }
-.report-new-main .section-heading h2 { margin-block-end: 8px; font-size: 20px; letter-spacing: -.015em; }
-.report-new-main .section-heading > p:last-child { max-inline-size: 720px; font-size: 13px; line-height: 1.7; }
 
 /* Shared report history */
 .report-history-sidebar { position: sticky; inset-block-start: 0; order: 0; display: flex; flex: 0 0 var(--sidebar-width); flex-direction: column; align-self: stretch; inline-size: var(--sidebar-width); block-size: calc(100dvh - var(--header-height)); padding: 14px 10px 16px; overflow-y: auto; border-inline-start: 0; border-inline-end: 1px solid var(--color-border); background: var(--color-surface-subtle); }
@@ -97,8 +92,8 @@ body:has(.product-nav) .marketing-footer .footer-legal a:hover { color: var(--co
   .product-history-trigger { min-inline-size: 44px; min-block-size: 44px; padding-inline: 6px; }
   .product-history-trigger span { display: none; }
   .user-menu-trigger { padding-inline: 2px; }
-  .report-new-main { padding: 32px 16px 56px; }
-  .report-new-header { margin-block-end: 24px; padding-block-end: 22px; }
+  .report-new-main { padding: 28px 18px 56px; }
+  .report-new-header { margin-block-end: 28px; }
   .report-detail-shell > main { padding-inline: 12px; }
   .report-detail-shell .report-shell--workspace { inline-size: 100%; padding-block: 20px 48px; }
 }

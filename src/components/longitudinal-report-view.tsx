@@ -36,10 +36,7 @@ export function LongitudinalReportView({ report, reportId, title, history, revis
         </div>
         <div className="report-actions">
           {sample ? (
-            <>
-              <Link className="button button-secondary" href="/chat">免费答疑</Link>
-              <Link className="button button-secondary" href="/reports/new">机构试点详细批改</Link>
-            </>
+            <Link className="button button-primary" href="/login">登录后继续使用</Link>
           ) : (
             <>
               <Link className="button button-secondary" href={`/reports/new?revise=${revisionId}`}>修改这篇作文</Link>

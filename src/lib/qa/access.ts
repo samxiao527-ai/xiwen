@@ -1,6 +1,6 @@
 import { FreeQaDeniedError } from '@/lib/usage/types';
 
-export const FREE_QA_UPGRADE_MESSAGE = '这项需求属于单篇详细报告。免费答疑可以解释概念、分析一个具体问题并提供出处，但不提供整篇 Criterion A–D 评分、逐段评语或完整修改计划。你可以先查看匿名示例报告。';
+export const FREE_QA_UPGRADE_MESSAGE = '这项需求属于单篇详细报告。学习答疑可以解释概念、分析一个具体问题并提供出处，但不提供整篇 Criterion A–D 评分、逐段评语或完整修改计划。你可以先查看匿名示例报告。';
 export const FREE_QA_SAMPLE_REPORT_URL = '/sample-report';
 
 export type FreeQaAccess =
@@ -39,5 +39,5 @@ export function assertFreeQaOutput(claims: Array<{ text: string }>): void {
   const criterionScore = /(?:criterion|标准)\s*[a-dＡ-Ｄ][^\n]{0,50}(?:\d+\s*\/\s*\d+|(?:得|评为|打分|给)\s*\d+\s*分|评分|得分|证据)/i;
   const criterionEvaluation = /(?:criterion|标准)\s*[a-dＡ-Ｄ][^\n]{0,50}(?:表现|评价|优秀|良好|不足|较弱|较好|改进|提升|建议|应该|应当|需要)/i;
   const detailedPlan = /完整修改计划|全文逐段|逐段(?:评语|点评|反馈)|优先修改建议[：:]/i;
-  if (criterionScore.test(text) || criterionEvaluation.test(text) || detailedPlan.test(text)) throw new Error('免费答疑输出越界');
+  if (criterionScore.test(text) || criterionEvaluation.test(text) || detailedPlan.test(text)) throw new Error('学习答疑输出越界');
 }

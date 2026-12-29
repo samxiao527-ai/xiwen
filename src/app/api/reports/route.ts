@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       await failReport(admin, reportId, '生成未通过完整性校验');
     }
     if (error instanceof PilotReportAccessError) {
-      return Response.json({ error: '当前账号未加入机构试点，无法生成新的详细报告；历史报告与免费答疑仍可使用。', code: error.code }, { status: error.status });
+      return Response.json({ error: '当前账号未加入机构试点，无法生成新的详细报告；历史报告与答疑仍可使用。', code: error.code }, { status: error.status });
     }
     if (error instanceof UnauthorizedError) return Response.json({ error: '请先登录' }, { status: 401 });
     if (error instanceof PayloadTooLargeError) return Response.json({ error: '作文内容过大，请删减后重试' }, { status: 413 });

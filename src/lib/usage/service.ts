@@ -29,10 +29,10 @@ export function usageLimits() {
 function throwUsageError(error: { message?: string } | null): never {
   const message = error?.message ?? '';
   if (message.includes('quota_exceeded')) {
-    throw new FreeQaDeniedError('quota_exceeded', '今天的 5 次免费答疑已用完，明天再来，或查看匿名示例报告。', QUOTA_RETRY_SECONDS);
+    throw new FreeQaDeniedError('quota_exceeded', '今天的 5 次答疑已用完，明天再来，或查看匿名示例报告。', QUOTA_RETRY_SECONDS);
   }
   if (message.includes('budget_exceeded') || message.includes('unknown_limit_exceeded') || message.includes('call_limit_exceeded')) {
-    throw new FreeQaDeniedError('budget_exceeded', '今日免费答疑暂时达到服务预算，请明天再试。', QUOTA_RETRY_SECONDS);
+    throw new FreeQaDeniedError('budget_exceeded', '今日答疑暂时达到服务上限，请明天再试。', QUOTA_RETRY_SECONDS);
   }
   throw new Error(message || '用量服务暂时不可用');
 }

@@ -65,8 +65,8 @@ export async function createRevisionForGrading(
     }
   } else {
     const title = input.assessmentType === 'paper1'
-      ? input.responses[0].guidingQuestion
-      : `${input.works.join(' × ')}：${input.question}`;
+      ? input.responses[0].guidingQuestion || '图片作文'
+      : `${input.works.join(' × ')}：${input.question || '图片题目'}`;
     const { data: essay, error } = await admin.from('essays').insert({
       user_id: userId,
       course: input.course,

@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('未登录访问受保护页面会回到独立登录页', async ({ page }) => {
   await page.goto('/ask');
   await expect(page).toHaveURL(/\/login\?auth=required/);
-  await expect(page.getByRole('heading', { name: '登录后保存你的学习轨迹' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('让每一句反馈');
+  await expect(page.getByRole('tab', { name: '登录' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('邮箱')).toBeVisible();
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
 });
@@ -28,6 +29,59 @@ test('邮箱密码登录建立本人会话并可退出', async ({ page }) => {
     await expect(page.getByText(student.email)).toBeVisible();
     await page.getByRole('button', { name: '退出' }).click();
     await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+  } finally {
+    await deleteStudent(student.id);
+  }
+});
+
+test('未同意数据训练条款的用户必须勾选后才能登录并写入同意记录', async ({ page }) => {
+  const { createStudent, deleteStudent, adminClient } = await import('./helpers');
+  const { CURRENT_TRAINING_TERMS_VERSION } = await import('../../src/lib/account/terms');
+  const student = await createStudent();
+  try {
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 200) + 1}` });
+    await page.goto('/login');
+    await page.getByLabel('邮箱').fill(student.email);
+    await page.getByLabel('密码', { exact: true }).fill(student.password);
+    await expect(page.getByLabel(/我已阅读并同意/)).not.toBeChecked();
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(page.locator('#login-consent-error')).toContainText('请先阅读并勾选同意《数据训练条款》，再登录。');
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByLabel('密码', { exact: true })).toHaveValue(student.password);
+
+    const admin = adminClient();
+    const before = await admin.from('training_consent_records').select('user_id').eq('user_id', student.id);
+    expect(before.data).toEqual([]);
+
+    await page.getByLabel(/我已阅读并同意/).check();
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:3000/chat');
+    const { data: consent } = await admin.from('training_consent_records')
+      .select('terms_version, consented_at').eq('user_id', student.id).single();
+    expect(consent?.terms_version).toBe(CURRENT_TRAINING_TERMS_VERSION);
+    expect(consent?.consented_at).toBeTruthy();
+  } finally {
+    await deleteStudent(student.id);
+  }
+});
+
+test('已同意当前数据训练条款的用户无需再次勾选即可登录', async ({ page }) => {
+  const { createStudent, deleteStudent, adminClient } = await import('./helpers');
+  const { CURRENT_TRAINING_TERMS_VERSION } = await import('../../src/lib/account/terms');
+  const student = await createStudent();
+  try {
+    const admin = adminClient();
+    const { error } = await admin.from('training_consent_records').insert({
+      user_id: student.id, terms_version: CURRENT_TRAINING_TERMS_VERSION,
+    });
+    expect(error).toBeNull();
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 200) + 1}` });
+    await page.goto('/login');
+    await page.getByLabel('邮箱').fill(student.email);
+    await page.getByLabel('密码', { exact: true }).fill(student.password);
+    await expect(page.getByLabel(/我已阅读并同意/)).not.toBeChecked();
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:3000/chat');
   } finally {
     await deleteStudent(student.id);
   }
@@ -101,7 +155,7 @@ test('既有用户看到新版本同意条且无退款入口，重新同意后�
     await login(page, student.email, student.password);
     const gate = page.locator('.consent-gate');
     await expect(gate).toBeVisible();
-    expect(CURRENT_TERMS_VERSION).toBe('2026-12-22');
+    expect(CURRENT_TERMS_VERSION).toBe('2026-12-29');
     await expect(gate).toContainText(`条款已更新（版本 ${CURRENT_TERMS_VERSION}）`);
     await expect(gate.getByRole('link', { name: '隐私政策' })).toHaveAttribute('href', '/privacy');
     await expect(gate.getByRole('link', { name: '退款规则' })).toHaveCount(0);
@@ -184,7 +238,7 @@ test('用户菜单二次确认注销账号并删除全部内容', async ({ page 
 
 test('注册验证回调携带条款版本时自动记录同意且不再显示横幅', async ({ page }) => {
   const { deleteStudent, adminClient } = await import('./helpers');
-  const { CURRENT_TERMS_VERSION } = await import('../../src/lib/account/terms');
+  const { CURRENT_TERMS_VERSION, CURRENT_TRAINING_TERMS_VERSION } = await import('../../src/lib/account/terms');
   const admin = adminClient();
   const email = `e2e-signup-${crypto.randomUUID()}@example.test`;
   const password = `E2E!${crypto.randomUUID()}a9`;
@@ -194,7 +248,7 @@ test('注册验证回调携带条款版本时自动记录同意且不再显示�
   try {
     const { data, error } = await admin.auth.admin.generateLink({ type: 'signup', email, password });
     expect(error).toBeNull();
-    await page.goto(`/auth/confirm?token_hash=${data.properties!.hashed_token}&type=signup&consent=${CURRENT_TERMS_VERSION}`);
+    await page.goto(`/auth/confirm?token_hash=${data.properties!.hashed_token}&type=signup&consent=${CURRENT_TERMS_VERSION}&training_consent=${CURRENT_TRAINING_TERMS_VERSION}`);
     await expect(page).toHaveURL('http://127.0.0.1:3000/chat');
     await expect(page.locator('.consent-gate')).toBeHidden();
 
@@ -202,6 +256,10 @@ test('注册验证回调携带条款版本时自动记录同意且不再显示�
       .select('terms_version, consented_at').eq('user_id', studentId).single();
     expect(consent?.terms_version).toBe(CURRENT_TERMS_VERSION);
     expect(consent?.consented_at).toBeTruthy();
+    const { data: trainingConsent } = await admin.from('training_consent_records')
+      .select('terms_version, consented_at').eq('user_id', studentId).single();
+    expect(trainingConsent?.terms_version).toBe(CURRENT_TRAINING_TERMS_VERSION);
+    expect(trainingConsent?.consented_at).toBeTruthy();
   } finally {
     await deleteStudent(studentId);
   }
@@ -218,6 +276,7 @@ test('recovery 验证后可设置新密码并用新密码登录', async ({ page 
     await expect(page).toHaveURL(/\/reset-password\?next=/);
     await page.getByLabel('新密码', { exact: true }).fill(newPassword);
     await page.getByLabel('确认新密码').fill(newPassword);
+    await page.getByLabel(/我已阅读并同意/).check();
     await page.getByRole('button', { name: '保存新密码' }).click();
     await expect(page).toHaveURL('http://127.0.0.1:3000/chat');
 

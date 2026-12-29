@@ -358,7 +358,7 @@ async function executeChatRequest(request: Request, rawEmit: ChatEventSink): Pro
       });
     }
     if (error instanceof PilotReportAccessError) {
-      return Response.json({ error: '当前账号未加入机构试点，无法生成新的详细报告；历史报告与免费答疑仍可使用。', code: error.code }, { status: error.status });
+      return Response.json({ error: '当前账号未加入机构试点，无法生成新的详细报告；历史报告与答疑仍可使用。', code: error.code }, { status: error.status });
     }
     if (error instanceof ReflectionRequestError) {
       return Response.json({ error: error.message, code: error.code }, { status: error.status });

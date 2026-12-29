@@ -1,892 +1,609 @@
-/* 作文信息输入页 · 参考 /chat 工作台的写作台视觉：
-   白色抬升卡片 + 细发丝边 + 靛蓝克制的强调色，表单像填写一张清晰的写作任务单。 */
+/* 详细报告创建页 · 与工作台 (/chat) 同一套浅色配色
+   白底 #FFFFFF、侧栏 #F9FAFB、墨黑主操作 #0F0F0F、冷灰边框与中性文字；
+   主提交按钮与卷别 / 级别选中项用析文品牌蓝 #4F46E5（取自品牌标识；悬停 #4338CA / 按下 #312E81），其余操作保持中性墨黑与冷灰。
+   取自 globals.css / conversation-sidebar.css / chat-composer.css 的工作台色值。
+   布局、无衬线字体、上传入口坐在输入框底部均保持不变。 */
 
-.essay-composer {
-  --ec-accent: #4f46e5;
-  --ec-accent-strong: #4338ca;
-  --ec-accent-soft: #eef2ff;
-  --ec-accent-line: #c7d2fe;
-  --ec-ink: #0f172a;
-  --ec-text: #334155;
-  --ec-muted: #64748b;
-  --ec-line: #e2e8f0;
-  --ec-line-soft: #eef1f5;
-  --ec-surface: #ffffff;
-  --ec-soft: #f8fafc;
-  --ec-success: #047857;
-  --ec-success-bg: #ecfdf5;
-  --ec-warning: #b45309;
-  --ec-warning-bg: #fffbeb;
-  --ec-danger: #be123c;
-  --ec-danger-bg: #fff1f2;
-  color: var(--ec-ink);
+.report-new-shell {
+  --rn-canvas: #ffffff;
+  --rn-sheet: #ffffff;
+  --rn-ink: #0f0f0f;
+  --rn-ink-soft: #525252;
+  --rn-pencil: #737373;
+  --rn-line: #e5e5e5;
+  --rn-line-soft: #f1f5f9;
+  --rn-field-line: rgb(226 232 240 / 90%);
+  --rn-field-line-hover: #cbd5e1;
+  --rn-focus: #4f46e5;
+  --rn-focus-halo: rgb(99 102 241 / 7%);
+  --rn-button: #0f0f0f;
+  --rn-button-hover: #2a2a2a;
+  --rn-primary: #4f46e5;
+  --rn-primary-hover: #4338ca;
+  --rn-primary-active: #312e81;
+  --rn-button-disabled: #e2e8f0;
+  --rn-button-disabled-text: #94a3b8;
+  --rn-sidebar: #f9fafb;
+  --rn-sidebar-ink: #0f1115;
+  --rn-sidebar-muted: #61666b;
+  --rn-sidebar-tertiary: #81858c;
+  --rn-sidebar-icon: #adb2b8;
+  --rn-sidebar-border: rgb(0 0 0 / 12%);
+  --rn-sidebar-hover: rgb(38 49 72 / 6%);
+  --rn-success: #047857;
+  --rn-warning: #b45309;
+  --rn-danger: #be123c;
+  --rn-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  background: var(--rn-canvas);
+  color: var(--rn-ink);
   color-scheme: light;
+  font-family: var(--rn-sans);
 }
 
-.essay-composer__heading {
-  margin-block-end: 16px;
-}
+.report-new-shell ::selection { background: rgb(99 102 241 / 16%); color: var(--rn-ink); }
+.report-new-shell :where(a, button, input, textarea, select, summary):focus-visible { outline-color: var(--rn-focus); }
 
-.essay-composer .essay-composer__heading h2 {
-  margin-block-end: 8px;
-  color: var(--ec-ink);
-  font-weight: 600;
-  letter-spacing: -.025em;
-}
+.report-new-main > .composer { max-inline-size: 820px; }
 
-.essay-composer .essay-composer__heading > p:last-child {
-  max-inline-size: 700px;
+.report-new-header {
+  position: relative;
+  padding-block-end: 24px;
+}
+.report-new-header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 1px;
+  background: var(--rn-line);
+}
+.report-new-header::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  z-index: 1;
+  inline-size: 64px;
+  block-size: 3px;
+  background: var(--rn-line);
+}
+.report-new-header h1 {
   margin: 0;
-  color: var(--ec-muted);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-/* 填写指引：三枚安静的步骤胶囊，先给出全局预期。 */
-.essay-composer__guide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 18px;
-  padding: 0;
-  list-style: none;
-}
-
-.essay-composer__guide li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 7px;
-  border: 1px solid var(--ec-line);
-  border-radius: 999px;
-  background: var(--ec-soft);
-  color: var(--ec-text);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.essay-composer__guide li > span {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 20px;
-  block-size: 20px;
-  border: 1px solid var(--ec-line);
-  border-radius: 50%;
-  background: var(--ec-surface);
-  color: var(--ec-accent-strong);
-  font-size: 11px;
+  color: var(--rn-ink);
+  font-family: var(--rn-sans);
+  font-size: clamp(32px, 3.4vw, 40px);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+/* 历史侧栏：只在本页换成冷灰，避免与主区两张皮。 */
+.report-new-shell .report-history-sidebar {
+  inset-block-start: var(--header-height);
+  padding: 18px 12px 16px;
+  border-inline-end: 1px solid var(--rn-sidebar-border);
+  background: var(--rn-sidebar);
+  color: var(--rn-sidebar-ink);
+}
+.report-new-shell .report-history-sidebar .sidebar-heading { justify-content: flex-end; padding-block-end: 12px; }
+.report-new-shell .report-history-sidebar .sidebar-new-conversation,
+.report-new-shell .mobile-history-rail a[href="/reports/new"] { display: none; }
+.report-new-shell .report-history-sidebar .sidebar-icon-button { border-radius: 6px; color: var(--rn-sidebar-muted); }
+.report-new-shell .report-history-sidebar .sidebar-icon-button:hover { background: var(--rn-sidebar-hover); color: var(--rn-sidebar-ink); }
+.report-new-shell .report-history-sidebar .sidebar-section-label { padding: 0 10px 8px; color: var(--rn-sidebar-tertiary); font-size: 12px; letter-spacing: .06em; }
+.report-new-shell .report-history-item { border-radius: 6px; color: var(--rn-sidebar-ink); }
+.report-new-shell .report-history-item:hover { background: var(--rn-sidebar-hover); }
+.report-new-shell .report-history-item__meta { color: var(--rn-sidebar-tertiary); }
+.report-new-shell .report-history-sidebar .sidebar-empty { color: var(--rn-sidebar-tertiary); }
+.report-new-shell .report-history-sidebar .sidebar-empty > svg { color: var(--rn-sidebar-icon); }
+.report-new-shell .report-history-sidebar .sidebar-empty p { color: var(--rn-sidebar-muted); font-weight: 500; }
+.report-new-shell .mobile-history-rail { background: var(--rn-sidebar); border-inline-end: 1px solid var(--rn-sidebar-border); }
+.report-new-shell .conversation-sidebar.mobile-history-rail { inset-block-start: var(--header-height); }
+.report-new-shell .mobile-history-rail .chat-sidebar-rail-button { color: var(--rn-sidebar-ink); }
+.report-new-shell .report-history-drawer {
+  --chat-sidebar-fill: var(--rn-sidebar);
+  --chat-sidebar-label-primary: var(--rn-sidebar-ink);
+  --chat-sidebar-label-secondary: var(--rn-sidebar-muted);
+  --chat-sidebar-label-tertiary: var(--rn-sidebar-tertiary);
+  --chat-sidebar-hover: var(--rn-sidebar-hover);
+  --chat-sidebar-border: var(--rn-sidebar-border);
+  font-family: var(--rn-sans);
+}
+.report-new-shell .report-history-new { display: none; }
+
+/* 表单本体 */
+.essay-composer {
+  min-inline-size: 0;
+  color: var(--rn-ink);
+  color-scheme: light;
 }
 
 .essay-composer__form {
   display: grid;
-  gap: 16px;
+  gap: 0;
   min-inline-size: 0;
 }
 
-/* 抬升的白色任务卡，对齐工作台写作框的圆角、发丝边与浅阴影。 */
-.essay-composer .essay-composer__card {
-  position: relative;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 24px;
-  border: 1px solid var(--ec-line);
-  border-radius: 24px;
-  background: var(--ec-surface);
-  box-shadow: 0 6px 24px rgb(15 23 42 / 5%);
-}
-
-.essay-composer__card-head {
+/* 卷别 / 级别：一条紧凑的分段选择，像试卷抬头。 */
+.essay-composer .essay-setup {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-block-end: 18px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 32px;
+  margin: 0 0 34px;
+  padding: 0 0 24px;
+  border-block-end: 1px solid var(--rn-line);
 }
-
-.essay-composer__step {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
-  border: 1px solid var(--ec-accent-line);
-  border-radius: 11px;
-  background: var(--ec-accent-soft);
-  color: var(--ec-accent-strong);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .02em;
-}
-
-.essay-composer__card-copy {
-  display: grid;
-  gap: 4px;
-  min-inline-size: 0;
-}
-
-.essay-composer__card-copy h3 {
-  margin: 0;
-  color: var(--ec-ink);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -.01em;
-}
-
-.essay-composer__card-copy p {
-  display: block;
-  margin: 0;
-  color: var(--ec-muted);
-  font-size: 12.5px;
-  line-height: 1.65;
-}
-
-.essay-composer__card-body {
-  display: grid;
-  gap: 22px;
-  min-inline-size: 0;
-}
-
-/* 01 考核类型与级别 */
-.essay-composer__choices {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.essay-composer .essay-composer__fieldset {
+.essay-composer .essay-setup .seg {
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
 }
-
-.essay-composer__fieldset > legend {
-  margin-block-end: 8px;
+.essay-composer .seg__legend {
+  margin-block-end: 9px;
   padding: 0;
-  color: var(--ec-text);
-  font-size: 12.5px;
+  color: var(--rn-pencil);
+  font-family: var(--rn-sans);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.4;
+  letter-spacing: .04em;
 }
-
-.essay-composer__options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.choice-option {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-inline-size: 0;
-  min-block-size: 44px;
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--ec-line);
-  border-radius: 14px;
-  background: var(--ec-soft);
-  color: var(--ec-ink);
-  cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
-}
-
-.choice-option:hover {
-  border-color: #cbd5e1;
-  background: var(--ec-surface);
-}
-
-.choice-option input[type="radio"] {
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
-  min-inline-size: 16px;
-  margin: 2px 0 0;
-  padding: 0;
-  accent-color: var(--ec-accent);
-}
-
-.choice-option:has(input:checked) {
-  border-color: var(--ec-accent-line);
-  background: var(--ec-accent-soft);
-  box-shadow: inset 0 0 0 1px rgb(99 102 241 / 8%);
-}
-
-.choice-option:has(input:focus-visible) {
-  outline: 2px solid var(--ec-accent);
-  outline-offset: 2px;
-}
-
-.choice-option:has(input:disabled) {
-  cursor: not-allowed;
-  opacity: .62;
-}
-
-.choice-option__body {
-  display: grid;
+.essay-composer .seg__options {
+  display: inline-flex;
+  flex-wrap: wrap;
   gap: 3px;
-  min-inline-size: 0;
+  padding: 3px;
+  border: 1px solid var(--rn-line);
+  border-radius: 9px;
+  background: var(--rn-line-soft);
 }
-
-.choice-option__title {
-  color: var(--ec-ink);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.45;
+.essay-composer .seg__option {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
 }
-
-.choice-option__desc {
-  color: var(--ec-muted);
-  font-size: 12px;
-  line-height: 1.55;
+.essay-composer .seg__option input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
 }
-
-.choice-option:has(input:checked) .choice-option__title {
-  color: var(--ec-accent-strong);
-}
-
-.choice-option--level {
+.essay-composer .seg__option > span {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 16px;
+  min-block-size: 38px;
+  padding: 0 15px;
+  border-radius: 6px;
+  color: var(--rn-ink-soft);
+  font-family: var(--rn-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background-color 160ms ease, color 160ms ease;
 }
+.essay-composer .seg__option:hover > span { color: var(--rn-ink); }
+.essay-composer .seg__option input:checked + span { background: var(--rn-primary); color: #ffffff; font-weight: 600; }
+.essay-composer .seg__option input:checked:not(:disabled):hover + span { background: var(--rn-primary-hover); }
+.essay-composer .seg__option input:checked:not(:disabled):active + span { background: var(--rn-primary-active); }
+.essay-composer .seg__option input:focus-visible + span { outline: 2px solid var(--rn-focus); outline-offset: 2px; }
+.essay-composer .seg__option:has(input:disabled) { cursor: not-allowed; }
+.essay-composer .seg__option:has(input:disabled) > span { opacity: .58; }
+.essay-composer .seg--level .seg__option > span { min-inline-size: 54px; padding-inline: 16px; font-variant-numeric: tabular-nums; }
 
-.choice-option--level .choice-option__body {
-  justify-items: center;
+/* 作答区：只有留白、字段标签和书写框，不再套卡片。 */
+.essay-composer .essay-response { display: grid; gap: 24px; min-inline-size: 0; }
+.essay-composer .essay-response + .essay-response {
+  margin-block-start: 40px;
+  padding-block-start: 34px;
+  border-block-start: 1px solid var(--rn-line);
 }
-
-.choice-option--level .choice-option__title {
-  font-size: 15px;
-  line-height: 1.4;
-}
-
-.essay-composer .essay-composer__level-hint {
-  margin-block-start: 10px;
-  color: var(--ec-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-/* 表单字段：统一的 14px 圆角输入面与靛蓝聚焦光环。 */
-.essay-composer__group {
-  display: grid;
-  gap: 14px;
-  min-inline-size: 0;
-}
-
-.essay-composer__group + .essay-composer__group {
-  padding-block-start: 22px;
-  border-block-start: 1px solid var(--ec-line-soft);
-}
-
-.essay-composer__group-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-.essay-composer__group-title {
-  color: var(--ec-ink);
-  font-size: 13px;
+.essay-composer .essay-response__title {
+  margin: 0 0 2px;
+  color: var(--rn-ink);
+  font-family: var(--rn-sans);
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: .01em;
+  line-height: 1.3;
+  letter-spacing: -.015em;
 }
-
-.essay-composer__group-note {
-  color: var(--ec-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.essay-composer__material {
-  display: grid;
-  gap: 10px;
-  min-inline-size: 0;
-}
-
-.essay-composer .field {
-  display: grid;
-  gap: 7px;
-  min-inline-size: 0;
-  margin: 0;
-}
-
-.essay-composer .field > label {
-  color: var(--ec-text);
-  font-size: 13px;
+.essay-composer .essay-field { display: grid; gap: 8px; min-inline-size: 0; }
+.essay-composer .essay-label {
+  color: var(--rn-ink);
+  font-family: var(--rn-sans);
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
 }
+.essay-composer .essay-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-inline-size: 0; }
 
-.essay-composer .field .field-hint {
+/* 书写框：输入与上传共用一个框。 */
+.essay-composer .essay-input {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
   margin: 0;
-  color: var(--ec-muted);
-  font-size: 12px;
-  line-height: 1.65;
+  padding: 0;
+  border: 1px solid var(--rn-field-line);
+  border-radius: 10px;
+  background: var(--rn-sheet);
+  box-shadow: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
+.essay-composer .essay-input:hover { border-color: var(--rn-field-line-hover); }
+.essay-composer .essay-input:focus-within {
+  border-color: var(--rn-field-line-hover);
+  box-shadow: 0 0 0 4px var(--rn-focus-halo);
+}
+.essay-composer .essay-input[data-dragging] {
+  border-color: var(--rn-ink-soft);
+  border-style: dashed;
+  background: #f8fafc;
+}
+.essay-composer .essay-input:has([readonly]) { background: #f8fafc; }
+.essay-composer .essay-input[data-status="error"] { border-color: #fda4af; }
 
-.essay-composer .field input:not([type="radio"]):not([type="file"]),
-.essay-composer .field textarea {
+.essay-composer .essay-input > textarea,
+.essay-composer .essay-input > input:not([type="file"]):not([type="radio"]) {
   display: block;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--ec-line);
-  border-radius: 14px;
-  background: var(--ec-soft);
-  color: var(--ec-ink);
-  font-family: inherit;
-  font-size: 15px;
-  line-height: 1.7;
-  box-shadow: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
-}
-
-.essay-composer .field input:not([type="radio"]):not([type="file"]) {
-  min-block-size: 48px;
-}
-
-.essay-composer .field textarea {
-  min-block-size: 152px;
-  resize: vertical;
-}
-
-.essay-composer .field textarea.essay-textarea {
-  min-block-size: 300px;
-}
-
-.essay-composer .field input::placeholder,
-.essay-composer .field textarea::placeholder {
-  color: #94a3b8;
-  opacity: 1;
-}
-
-.essay-composer .field input:hover:not(:disabled):not(:read-only),
-.essay-composer .field textarea:hover:not(:disabled):not(:read-only) {
-  border-color: #cbd5e1;
-}
-
-.essay-composer .field input:focus,
-.essay-composer .field textarea:focus {
-  border-color: #a5b4fc;
+  margin: 0;
+  border: 0;
+  border-radius: 10px 10px 0 0;
   outline: 0;
-  background: var(--ec-surface);
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 9%);
+  background: transparent;
+  color: var(--rn-ink);
+  font-family: var(--rn-sans);
+  font-size: 15px;
+  line-height: 1.8;
+  box-shadow: none;
 }
-
-.essay-composer .field input:read-only,
-.essay-composer .field textarea:read-only {
-  color: var(--ec-text);
-  opacity: 1;
-}
-
-.essay-composer__works {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-/* 材料上传：整块可点击 / 可拖入的虚线投放区。 */
-.material-upload {
-  display: grid;
-  gap: 8px;
-  min-inline-size: 0;
-  border: 1px dashed #cbd5e1;
-  border-radius: 16px;
-  background: var(--ec-soft);
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
-}
-
-.material-upload:hover {
-  border-color: var(--ec-accent-line);
-}
-
-.material-upload[data-dragging] {
-  border-color: var(--ec-accent);
-  background: var(--ec-accent-soft);
-  box-shadow: 0 0 0 3px rgb(99 102 241 / 8%);
-}
-
-.material-upload[data-status="reading"] {
-  border-style: solid;
-  border-color: var(--ec-accent-line);
-  background: var(--ec-accent-soft);
-}
-
-.material-upload__input {
+.essay-composer .essay-input input[type="file"] {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
+  min-block-size: 0;
+  margin: 0;
   padding: 0;
   overflow: hidden;
+  border: 0;
+  opacity: 0;
   clip-path: inset(50%);
-  border: 0;
   white-space: nowrap;
 }
+.essay-composer .essay-input > textarea {
+  min-block-size: 144px;
+  max-block-size: none;
+  padding: 16px 18px 8px;
+  resize: vertical;
+}
+.essay-composer .essay-input > textarea.essay-textarea { min-block-size: 300px; }
+.essay-composer .essay-input > input:not([type="file"]):not([type="radio"]) {
+  min-block-size: 52px;
+  padding: 15px 18px 6px;
+}
+.essay-composer .essay-input > textarea:hover,
+.essay-composer .essay-input > input:not([type="file"]):not([type="radio"]):hover {
+  border-color: transparent;
+  box-shadow: none;
+}
+.essay-composer .essay-input > textarea:focus,
+.essay-composer .essay-input > textarea:focus-visible,
+.essay-composer .essay-input > input:not([type="file"]):not([type="radio"]):focus,
+.essay-composer .essay-input > input:not([type="file"]):not([type="radio"]):focus-visible {
+  border-color: transparent;
+  outline: 0;
+  box-shadow: none;
+}
+.essay-composer .essay-input > :read-only { color: var(--rn-ink-soft); opacity: 1; }
+.essay-composer .essay-input > textarea::placeholder,
+.essay-composer .essay-input > input::placeholder,
+.essay-composer .essay-plain-input::placeholder { color: var(--rn-pencil); opacity: 1; }
 
-.material-upload__trigger {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.essay-composer .essay-plain-input {
+  display: block;
   inline-size: 100%;
-  min-block-size: 56px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--ec-text);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.material-upload__trigger:focus-visible {
-  outline: 2px solid var(--ec-accent);
-  outline-offset: 2px;
-}
-
-.material-upload__trigger:disabled {
-  cursor: not-allowed;
-  opacity: .62;
-}
-
-.material-upload__icon {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
-  border: 1px solid var(--ec-line);
-  border-radius: 11px;
-  background: var(--ec-surface);
-  color: var(--ec-text);
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-
-.material-upload__trigger:hover:not(:disabled) .material-upload__icon {
-  border-color: var(--ec-accent-line);
-  background: var(--ec-accent-soft);
-  color: var(--ec-accent-strong);
-}
-
-.material-upload__copy {
-  display: grid;
-  flex: 1;
-  gap: 3px;
   min-inline-size: 0;
-}
-
-.material-upload__title {
-  color: var(--ec-ink);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.material-upload__hint {
-  color: var(--ec-muted);
-  font-size: 12px;
+  min-block-size: 52px;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid var(--rn-field-line);
+  border-radius: 10px;
+  outline: 0;
+  background: var(--rn-sheet);
+  color: var(--rn-ink);
+  font-family: var(--rn-sans);
+  font-size: 15px;
   line-height: 1.6;
+  box-shadow: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
-
-.material-upload__action {
-  flex: none;
-  padding: 7px 12px;
-  border: 1px solid var(--ec-line);
-  border-radius: 999px;
-  background: var(--ec-surface);
-  color: var(--ec-ink);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
+.essay-composer .essay-plain-input:hover { border-color: var(--rn-field-line-hover); }
+.essay-composer .essay-plain-input:focus,
+.essay-composer .essay-plain-input:focus-visible {
+  border-color: var(--rn-field-line-hover);
+  outline: 0;
+  box-shadow: 0 0 0 4px var(--rn-focus-halo);
 }
+.essay-composer .essay-plain-input:read-only { background: #f8fafc; color: var(--rn-ink-soft); opacity: 1; }
 
-.material-upload__trigger:hover:not(:disabled) .material-upload__action {
-  border-color: var(--ec-accent-line);
-  color: var(--ec-accent-strong);
-}
-
-.material-upload__saved {
+/* 书写框底部工具条：上传按钮就坐在这里。 */
+.essay-composer .essay-input__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px 10px;
-  margin: 0 8px 8px;
-  padding: 9px 11px;
-  border: 1px solid var(--ec-line);
-  border-radius: 11px;
-  background: var(--ec-surface);
-  color: var(--ec-text);
-  font-size: 12px;
-  line-height: 1.5;
+  gap: 4px 8px;
+  min-inline-size: 0;
+  min-block-size: 46px;
+  padding: 2px 10px 10px;
 }
-
-.material-upload__saved > svg {
+.essay-composer .essay-input__attach {
+  display: inline-flex;
   flex: none;
-  color: var(--ec-accent-strong);
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  inline-size: auto;
+  min-inline-size: 0;
+  min-block-size: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--rn-pencil);
+  font-family: var(--rn-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
 }
+.essay-composer .essay-input__attach:hover:not(:disabled) { background: #f1f5f9; color: #334155; }
+.essay-composer .essay-input__attach:active:not(:disabled) { background: #e2e8f0; color: #334155; }
+.essay-composer .essay-input__attach:focus-visible { outline: 2px solid var(--rn-focus); outline-offset: 1px; }
+.essay-composer .essay-input__attach:disabled { cursor: not-allowed; opacity: .45; }
+.essay-composer .essay-input__attach > svg { flex: none; }
 
-.material-upload__saved-name {
+.essay-composer .essay-file {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
   min-inline-size: 0;
   max-inline-size: 100%;
+  min-block-size: 32px;
+  padding: 0 2px 0 10px;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: var(--rn-ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.essay-composer .essay-file > svg { flex: none; color: var(--rn-pencil); }
+.essay-composer .essay-file__name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 230px;
   overflow: hidden;
-  color: var(--ec-ink);
-  font-weight: 600;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.material-upload__saved-meta {
-  color: var(--ec-muted);
+.essay-composer a.essay-file__name:hover { color: var(--rn-ink); text-decoration: underline; text-underline-offset: 3px; }
+.essay-composer .essay-file__meta { flex: none; color: var(--rn-pencil); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.essay-composer .essay-file.form-success .essay-file__meta { color: var(--rn-success); }
+.essay-composer .essay-file__remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--rn-pencil);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
 }
+.essay-composer .essay-file__remove:hover:not(:disabled) { background: #e2e8f0; color: var(--rn-ink); }
+.essay-composer .essay-file__remove:focus-visible { outline: 2px solid var(--rn-focus); outline-offset: 1px; }
+.essay-composer .essay-file__remove:disabled { cursor: not-allowed; opacity: .45; }
 
-.material-upload__view {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-block-size: 32px;
-  margin-inline-start: auto;
-  color: var(--ec-accent-strong);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.material-upload__view:hover {
-  text-decoration: underline;
-}
-
-.material-upload__progress {
-  display: grid;
-  gap: 8px;
-  margin: 0 8px 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--ec-line);
-  border-radius: 11px;
-  background: var(--ec-surface);
-}
-
-.material-upload__progress-head {
+.essay-composer .essay-input__reading {
   display: flex;
+  flex: 1 1 200px;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  color: var(--ec-text);
-  font-size: 12px;
+  min-inline-size: 0;
+  color: var(--rn-ink-soft);
+  font-size: 13px;
   line-height: 1.5;
 }
-
-.material-upload__progress .upload-progress {
-  inline-size: 100%;
-  block-size: 6px;
-  accent-color: var(--ec-accent);
+.essay-composer .essay-input__reading > span { flex: none; white-space: nowrap; }
+.essay-composer .essay-input__reading progress {
+  flex: 1 1 70px;
+  min-inline-size: 48px;
+  max-inline-size: 180px;
+  block-size: 4px;
+  accent-color: var(--rn-button);
 }
-
-.material-upload__cancel {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.essay-composer .essay-input__cancel {
+  flex: none;
+  inline-size: auto;
+  min-inline-size: 0;
   min-block-size: 32px;
-  padding-inline: 4px;
-  color: var(--ec-accent-strong);
+  margin: 0 0 0 auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--rn-ink-soft);
+  font-family: var(--rn-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.essay-composer .essay-input__cancel:hover { background: #f5f5f5; color: var(--rn-ink); }
+.essay-composer .essay-input__cancel:focus-visible { outline: 2px solid var(--rn-focus); outline-offset: 1px; }
 
-.material-upload__message {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0 8px 8px;
-  padding: 10px 12px;
-  border-radius: 11px;
+.essay-composer .essay-input__note {
+  margin: 0;
+  padding: 0 16px 12px 18px;
+  color: var(--rn-pencil);
+  font-family: var(--rn-sans);
   font-size: 12.5px;
   line-height: 1.6;
 }
+.essay-composer .essay-input__note.is-error { color: var(--rn-danger); }
+.essay-composer .essay-input__note.is-warning { color: var(--rn-warning); }
+.essay-composer .essay-input__note.is-info { color: var(--rn-pencil); }
 
-.material-upload__message > svg {
-  flex: none;
-  margin-block-start: 2px;
-}
-
-.material-upload__message.is-success {
-  background: var(--ec-success-bg);
-  color: var(--ec-success);
-}
-
-.material-upload__message.is-info {
-  background: #eff6ff;
-  color: #1e40af;
-}
-
-.material-upload__message.is-warning {
-  background: var(--ec-warning-bg);
-  color: var(--ec-warning);
-}
-
-.material-upload__message.is-error {
-  background: var(--ec-danger-bg);
-  color: var(--ec-danger);
-}
-
-/* 沿用既有 UploadField 的作文正文上传，只在本页换成一致的投放区视觉。 */
-.essay-composer .upload-field {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 14px 16px;
-  border: 1px dashed #cbd5e1;
-  border-radius: 16px;
-  background: var(--ec-soft);
-}
-
-.essay-composer .upload-field > label {
-  margin: 0;
-  color: var(--ec-ink);
+/* 状态与主操作 */
+.essay-composer .essay-composer__form > .status-message {
+  margin-block-start: 18px;
+  padding: 11px 15px;
+  border: 0;
+  border-radius: 8px;
   font-size: 13.5px;
-  font-weight: 600;
+  line-height: 1.55;
 }
+.essay-composer .status-info { background: #f5f5f5; color: var(--rn-ink-soft); }
+.essay-composer .status-error { background: #fff1f2; color: var(--rn-danger); }
+.essay-composer .status-success { background: #ecfdf5; color: var(--rn-success); }
 
-.essay-composer .upload-field__control {
-  gap: 8px 10px;
-  margin: 0;
-}
-
-.essay-composer .upload-field__button {
-  min-block-size: 40px;
-  padding: 8px 14px;
-  border-color: var(--ec-line);
-  border-radius: 12px;
-  background: var(--ec-surface);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.essay-composer .upload-field__button:hover:not(:disabled) {
-  border-color: var(--ec-accent-line);
-  background: var(--ec-accent-soft);
-}
-
-.essay-composer .upload-field__filename {
-  color: var(--ec-muted);
-  font-family: var(--ui-font-mono);
-  font-size: 11.5px;
-}
-
-.essay-composer .upload-field .field-hint {
-  margin: 0;
-  color: var(--ec-muted);
-  font-size: 12px;
-  line-height: 1.65;
-}
-
-.essay-composer .upload-field .form-success {
-  color: var(--ec-success);
-}
-
-.essay-composer .upload-field .form-error {
-  color: var(--ec-danger);
-}
-
-.essay-composer .upload-field .chip-button {
-  min-block-size: 36px;
-}
-
-.essay-composer__form > .status-message {
-  border-radius: 12px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-/* 底部操作区：与工作台一致，深色主按钮承担唯一主操作。 */
-.essay-composer .essay-composer__actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin: 0;
-  padding: 20px 24px;
-  border: 1px solid var(--ec-line);
-  border-radius: 20px;
-  background: var(--ec-surface);
-  box-shadow: 0 4px 18px rgb(15 23 42 / 4%);
-}
-
-.essay-composer__actions-note {
+.essay-composer .essay-actions {
   display: grid;
-  gap: 4px;
-  min-inline-size: 0;
+  gap: 14px;
+  margin-block-start: 34px;
+  padding-block-start: 24px;
+  border-block-start: 1px solid var(--rn-line);
 }
-
-.essay-composer .essay-composer__actions-note p {
-  max-inline-size: none;
-  margin: 0;
-  color: var(--ec-text);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.essay-composer .essay-composer__actions-note .essay-composer__actions-sub {
-  color: var(--ec-muted);
-  font-size: 12px;
-}
-
-.essay-composer__actions-buttons {
+.essay-composer .essay-actions__buttons {
   display: flex;
-  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
-
-.essay-composer__actions-buttons .button {
-  min-block-size: 44px;
-  padding: 10px 18px;
-  border-radius: 12px;
-  font-size: 13.5px;
+.essay-composer .essay-actions .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: auto;
+  min-inline-size: 0;
+  min-block-size: 46px;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-family: var(--rn-sans);
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
-
-.essay-composer__actions-buttons .button-primary {
-  background: var(--ec-ink);
+.essay-composer .essay-actions .button:focus-visible { outline: 2px solid var(--rn-focus); outline-offset: 2px; }
+.essay-composer .essay-actions .button-primary {
+  padding-inline: 28px;
+  border: 1px solid var(--rn-primary);
+  background: var(--rn-primary);
   color: #ffffff;
+  font-size: 15px;
 }
-
-.essay-composer__actions-buttons .button-primary:hover:not(:disabled) {
-  background: #1e293b;
+.essay-composer .essay-actions .button-primary:hover:not(:disabled) { border-color: var(--rn-primary-hover); background: var(--rn-primary-hover); }
+.essay-composer .essay-actions .button-primary:active:not(:disabled) { border-color: var(--rn-primary-active); background: var(--rn-primary-active); }
+.essay-composer .essay-actions .button-primary:disabled {
+  border-color: var(--rn-button-disabled);
+  background: var(--rn-button-disabled);
+  color: var(--rn-button-disabled-text);
+  opacity: 1;
 }
-
-.essay-composer__actions-buttons .button-primary:disabled {
-  background: #e2e8f0;
-  color: #94a3b8;
+.essay-composer .essay-actions .button-secondary {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rn-ink-soft);
+  font-weight: 500;
 }
+.essay-composer .essay-actions .button-secondary:hover:not(:disabled) { border-color: transparent; background: #f5f5f5; color: var(--rn-button); }
+.essay-composer .essay-actions .button-secondary:disabled { opacity: .45; }
 
-.essay-composer__actions-buttons .button-secondary {
-  border-color: var(--ec-line);
-  background: var(--ec-surface);
-  color: var(--ec-text);
+.essay-composer .submission-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 20px;
+  margin-block-start: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--rn-line);
+  border-radius: 10px;
+  background: #f5f5f5;
 }
-
-.essay-composer__actions-buttons .button-secondary:hover:not(:disabled) {
-  border-color: #cbd5e1;
-  background: var(--ec-soft);
-  color: var(--ec-ink);
+.essay-composer .submission-progress strong { color: var(--rn-ink); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.essay-composer .submission-progress > span { color: var(--rn-pencil); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.essay-composer .submission-progress progress {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  block-size: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--rn-line);
+  accent-color: var(--rn-button);
 }
 
 @media (max-width: 860px) {
-  .essay-composer__choices {
-    grid-template-columns: 1fr;
-  }
+  .essay-composer .essay-setup { gap: 14px 24px; }
 }
 
 @media (max-width: 720px) {
-  .essay-composer__heading {
-    margin-block-end: 14px;
-  }
-
-  .essay-composer__guide {
-    gap: 6px;
-    margin-block-end: 14px;
-  }
-
-  .essay-composer__guide li {
-    flex: 1 1 100%;
-    padding: 6px 10px 6px 7px;
-  }
-
-  .essay-composer .essay-composer__card {
-    padding: 18px 16px;
-    border-radius: 20px;
-  }
-
-  .essay-composer__card-head {
-    gap: 10px;
-    margin-block-end: 14px;
-  }
-
-  .essay-composer__step {
-    inline-size: 30px;
-    block-size: 30px;
-    border-radius: 9px;
-    font-size: 11px;
-  }
-
-  .essay-composer__options {
-    grid-template-columns: 1fr;
-  }
-
-  .essay-composer__options--level {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .essay-composer .field input:not([type="radio"]):not([type="file"]),
-  .essay-composer .field textarea {
-    padding: 12px;
-    border-radius: 12px;
-    font-size: 16px;
-  }
-
-  .essay-composer .field textarea {
-    min-block-size: 140px;
-  }
-
-  .essay-composer .field textarea.essay-textarea {
-    min-block-size: 240px;
-  }
-
-  .essay-composer__works {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .material-upload__trigger {
-    display: grid;
-    grid-template-columns: 36px minmax(0, 1fr);
-    align-items: start;
-    gap: 10px 12px;
-    padding: 10px;
-  }
-
-  .material-upload__action {
-    grid-column: 2;
-    justify-self: start;
-    margin-inline-start: 0;
-  }
-
-  .essay-composer__actions {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 16px;
-    border-radius: 18px;
-  }
-
-  .essay-composer__actions-buttons {
-    justify-content: stretch;
-  }
-
-  .essay-composer__actions-buttons .button,
-  .essay-composer__actions-buttons a.button {
-    flex: 1 1 140px;
-  }
+  .report-new-header { padding-block-end: 20px; }
+  .report-new-header h1 { font-size: clamp(28px, 8vw, 32px); }
+  .essay-composer .essay-setup { margin-block-end: 28px; padding-block-end: 20px; gap: 14px 22px; }
+  .essay-composer .seg__option > span { min-block-size: 44px; padding-inline: 12px; font-size: 13px; }
+  .essay-composer .essay-response { gap: 20px; }
+  .essay-composer .essay-pair { grid-template-columns: 1fr; gap: 20px; }
+  .essay-composer .essay-input > textarea,
+  .essay-composer .essay-input > input:not([type="file"]):not([type="radio"]),
+  .essay-composer .essay-plain-input { font-size: 16px; }
+  .essay-composer .essay-input > textarea { min-block-size: 132px; padding: 14px 15px 6px; }
+  .essay-composer .essay-input > textarea.essay-textarea { min-block-size: 236px; }
+  .essay-composer .essay-input > input:not([type="file"]):not([type="radio"]) { padding: 14px 15px 6px; }
+  .essay-composer .essay-plain-input { padding: 13px 15px; }
+  .essay-composer .essay-input__bar { padding: 2px 8px 8px; }
+  .essay-composer .essay-file { flex: 1 1 100%; padding-inline-start: 8px; }
+  .essay-composer .essay-file__name { max-inline-size: none; flex: 1 1 auto; }
+  .essay-composer .essay-input__attach { min-block-size: 44px; }
+  .essay-composer .essay-file__remove { inline-size: 40px; block-size: 40px; min-inline-size: 40px; min-block-size: 40px; }
+  .essay-composer .essay-actions { margin-block-start: 28px; padding-block-start: 20px; }
+  .essay-composer .essay-actions__buttons { flex-direction: column; align-items: stretch; gap: 6px; }
+  .essay-composer .essay-actions .button { inline-size: 100%; min-block-size: 50px; }
 }
 
 @media (pointer: coarse) {
-  .material-upload__view {
-    min-block-size: 44px;
-  }
-
-  .material-upload__cancel {
-    min-block-size: 44px;
-  }
+  .essay-composer .essay-input__attach { min-block-size: 44px; }
+  .essay-composer .essay-input__cancel { min-block-size: 44px; }
+  .essay-composer .essay-file__remove { inline-size: 40px; block-size: 40px; min-inline-size: 40px; min-block-size: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

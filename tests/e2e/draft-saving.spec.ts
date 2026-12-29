@@ -42,9 +42,9 @@ test('保存失败保留输入，成功后续保存复用 essayId，编辑清除
     await save.click();
     await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/reports\/new$/);
-    await expect(page.getByText('本次批改', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '生成详细报告', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '生成详细报告', exact: true })).toBeVisible();
-    await expect(page.getByText('修改稿重新批改', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '修改并生成新一版报告', exact: true })).toHaveCount(0);
 
     await page.locator('#content-0').fill(`${original}\n新增一段修改。`);
     await expect(page.getByText('草稿已保存', { exact: true })).toHaveCount(0);

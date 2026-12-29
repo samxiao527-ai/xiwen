@@ -24,7 +24,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="footer-note">
-        <span>© 2026 Lexora</span>
+        <span>© 2026 北京析文科技有限公司</span>
         <span>评分有出处 修改有方向 AI 反馈不能替代教师最终评价</span>
       </div>
     </footer>

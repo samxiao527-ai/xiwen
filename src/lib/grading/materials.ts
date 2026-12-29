@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-// 引导题 / 被分析原文 / Paper 2 所答题目的原件上传用途。
-export const MATERIAL_PURPOSES = ['source', 'guiding', 'question'] as const;
+// 引导题 / 被分析原文 / Paper 2 所答题目 / 详细报告作文正文的原件上传用途。
+export const MATERIAL_PURPOSES = ['source', 'guiding', 'question', 'essay'] as const;
 export type MaterialPurpose = (typeof MATERIAL_PURPOSES)[number];
 
 export function isMaterialPurpose(value: unknown): value is MaterialPurpose {
@@ -44,6 +44,10 @@ const EXTENSION_MIME_TYPES: Record<string, string> = {
 export function resolveMaterialMimeType(fileName: string, declaredType = ''): string {
   const extension = fileName.split('.').pop()?.toLowerCase() ?? '';
   return EXTENSION_MIME_TYPES[extension] ?? (declaredType || 'application/octet-stream');
+}
+
+export function isImageMaterial(material?: Pick<MaterialRef, 'mimeType'> | null): boolean {
+  return Boolean(material?.mimeType.startsWith('image/'));
 }
 
 export function isInlineMaterial(mimeType: string): boolean {

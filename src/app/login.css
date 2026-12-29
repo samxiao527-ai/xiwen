@@ -1,0 +1,1077 @@
+/* ==========================================================================
+   析文 · 登录页
+   方向：品牌极简 Precision —— 克制、清晰、可信
+   字体：Lexora Geist + 苹方；只用 400 / 600 两个字重
+   字号：桌面 64 / 36 / 20 / 16 / 13；手机 40 / 28 / 20 / 16 / 13
+        登录 / 注册 tab 单独收小：桌面 28、手机 22
+   色板：marketing.css 品牌规范 —— 墨 #111214、纸白 #FFFFFF、单一靛蓝 #4F46E5、中性灰；
+        错误 / 成功只用 tokens.css 中的语义色
+   形状：卡片 12、输入框 10、按钮 8；1px 细边框 + 一层轻阴影
+   ========================================================================== */
+
+.login-page.login-route {
+  --login-canvas: var(--lx-paper);
+  --login-surface: var(--lx-paper);
+  --login-ink: var(--lx-ink);
+  --login-muted: var(--lx-ink-2);
+  --login-faint: var(--lx-ink-3);
+  --login-line: var(--lx-line);
+  --login-line-strong: var(--lx-line-strong);
+  --login-brand: var(--lx-brand);
+  --login-brand-hover: var(--ui-color-brand-700);
+  --login-brand-active: var(--ui-color-brand-800);
+  --login-brand-soft: #EEF2FF;
+  --login-brand-line: #C7D2FE;
+  --login-focus: var(--lx-brand);
+  --login-error: var(--ui-color-danger-text);
+  --login-error-bg: var(--ui-color-danger-background);
+  --login-success: var(--ui-color-success-text);
+  --login-success-bg: var(--ui-color-success-background);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  justify-content: stretch;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-block-size: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background: var(--login-canvas);
+  color: var(--login-ink);
+  color-scheme: light;
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.login-route ::selection {
+  background: var(--ui-color-brand-100);
+  color: var(--login-brand-active);
+}
+
+/* 顶栏：只有品牌身份，没有其他入口 */
+.login-route .login-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  max-inline-size: 1280px;
+  block-size: 80px;
+  margin-inline: auto;
+  padding-inline: 48px;
+}
+
+.login-route .login-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border-radius: 8px;
+}
+
+.login-route .login-topbar__brand .lexora-logo {
+  inline-size: 118px;
+  block-size: 34px;
+}
+
+.login-route .login-topbar__brand:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 3px;
+}
+
+.login-topbar__divider {
+  inline-size: 1px;
+  block-size: 18px;
+  background: var(--login-line-strong);
+}
+
+.login-topbar__product {
+  color: var(--login-ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.login-topbar__course {
+  color: var(--login-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* 主舞台：左侧品牌陈述，右侧登录表单 */
+.login-route .login-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 432px);
+  align-items: center;
+  gap: clamp(64px, 7vw, 96px);
+  inline-size: 100%;
+  max-inline-size: 1280px;
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding: 32px 48px;
+}
+
+.login-route .login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--login-ink);
+  text-align: start;
+}
+
+.login-route .login-brand__copy {
+  max-inline-size: 620px;
+}
+
+.login-route .login-brand h1 {
+  margin: 0;
+  color: var(--login-ink);
+  font-family: var(--lx-font);
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+
+.login-route .login-brand h1 span {
+  color: var(--login-brand);
+}
+
+.login-route .login-brand__intro {
+  max-inline-size: 32em;
+  margin: 32px 0 0;
+  color: var(--login-muted);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+/* 表单卡片 */
+.login-route .login-main {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  background: transparent;
+}
+
+.login-route .auth-panel {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  color: var(--login-ink);
+}
+
+.login-route .lex-auth-card {
+  inline-size: 100%;
+  max-inline-size: 432px;
+  margin: 0 0 0 auto;
+  padding: 32px;
+  border: 1px solid var(--login-line);
+  border-radius: var(--ui-radius-card);
+  background: var(--login-surface);
+  box-shadow: var(--ui-shadow-2);
+  animation: none;
+}
+
+.login-route .auth-form-wrap {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.login-route .auth-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--login-brand-line);
+  border-radius: var(--ui-radius-field);
+  background: var(--login-brand-soft);
+  color: var(--login-brand-active);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.login-route .auth-notice svg {
+  margin-block-start: 2px;
+  color: var(--login-brand);
+}
+
+.login-route .auth-notice > span {
+  min-inline-size: 0;
+}
+
+.login-route .auth-view-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  margin: 0 0 32px;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid var(--login-line);
+  background: transparent;
+}
+
+.login-route .auth-view-tabs button {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 0;
+  margin: 0 0 -1px;
+  padding: 0 0 12px;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--login-faint);
+  font: inherit;
+  font-family: var(--lx-font);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  cursor: pointer;
+  transition: color 160ms ease-out, border-color 160ms ease-out;
+}
+
+.login-route .auth-view-tabs button:hover:not(:disabled) {
+  color: var(--login-ink);
+}
+
+.login-route .auth-view-tabs button[aria-selected="true"] {
+  color: var(--login-ink);
+  border-block-end-color: var(--login-brand);
+  font-weight: 600;
+}
+
+.login-route .auth-view-tabs button:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.login-route .auth-view-tabs button:disabled {
+  cursor: wait;
+  opacity: .55;
+}
+
+.login-route .auth-heading {
+  margin: 0 0 32px;
+  color: var(--login-ink);
+  font-family: var(--lx-font);
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+
+.login-route .login-form {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+.login-route .login-form .field {
+  gap: 8px;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.login-route .field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.login-route .login-form .field label {
+  color: var(--login-ink);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.login-route .login-form .field-hint {
+  color: var(--login-muted);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.login-route .login-form .field input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 48px;
+  min-block-size: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--login-line-strong);
+  border-radius: var(--ui-radius-field);
+  background: var(--login-surface);
+  color: var(--login-ink);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: none;
+  outline: 0;
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.login-route .login-form .field input:hover:not(:disabled) {
+  border-color: var(--ui-color-text-tertiary);
+}
+
+.login-route .login-form .field input:focus {
+  border-color: var(--login-focus);
+  box-shadow: 0 0 0 3px rgb(79 70 229 / 16%);
+  outline: 0;
+}
+
+.login-route .login-form .field input::placeholder {
+  color: var(--login-muted);
+  opacity: 1;
+}
+
+.login-route .login-form .field input:user-invalid {
+  border-color: var(--login-line-strong);
+}
+
+.login-route .login-form .field input[aria-invalid="true"] {
+  border-color: var(--ui-color-danger);
+}
+
+.login-route .login-form .field input[aria-invalid="true"]:focus {
+  border-color: var(--login-error);
+  box-shadow: 0 0 0 3px rgb(190 18 60 / 12%);
+}
+
+.login-route .login-form .field input:disabled {
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-disabled-text);
+  cursor: wait;
+  opacity: .72;
+}
+
+.login-route .login-form .field input:-webkit-autofill {
+  -webkit-text-fill-color: var(--login-ink);
+  box-shadow: 0 0 0 1000px var(--login-surface) inset;
+  caret-color: var(--login-ink);
+}
+
+.login-route .login-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.login-route .login-form .field .login-input input {
+  padding-inline-end: 52px;
+}
+
+.login-route .login-password-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--login-muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.login-route .login-password-toggle:hover:not(:disabled) {
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-brand-600);
+}
+
+.login-route .login-password-toggle:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: -2px;
+}
+
+.login-route .login-password-toggle:disabled {
+  cursor: wait;
+  opacity: .45;
+}
+
+.login-route .login-form .field-error,
+.login-route .field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--login-error);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.login-route .field-error svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.login-route .field-error--consent {
+  margin-block-start: -8px;
+}
+
+.login-route .auth-remember,
+.login-route .consent-check {
+  display: flex;
+  min-inline-size: 0;
+  margin: 0;
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: default;
+}
+
+.login-route .auth-remember {
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  color: var(--login-muted);
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-route .consent-check {
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--login-muted);
+  line-height: 1.7;
+}
+
+.login-route .consent-check > span {
+  min-inline-size: 0;
+}
+
+.login-route .consent-check label {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.login-route .consent-check a {
+  color: var(--login-brand);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 160ms ease-out;
+}
+
+.login-route .consent-check a:hover {
+  color: var(--login-brand-hover);
+}
+
+.login-route .auth-remember input[type="checkbox"],
+.login-route .consent-check input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  min-inline-size: 18px;
+  min-block-size: 18px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--login-line-strong);
+  border-radius: 4px;
+  background: var(--login-surface);
+  cursor: pointer;
+  transition: border-color 160ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.login-route .consent-check input[type="checkbox"] {
+  margin-block-start: 2px;
+}
+
+.login-route .auth-remember input[type="checkbox"]:hover:not(:disabled),
+.login-route .consent-check input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--ui-color-text-tertiary);
+}
+
+.login-route .auth-remember input[type="checkbox"]:checked,
+.login-route .consent-check input[type="checkbox"]:checked {
+  border-color: var(--login-brand);
+  background: var(--login-brand);
+}
+
+.login-route .auth-remember input[type="checkbox"]:checked::after,
+.login-route .consent-check input[type="checkbox"]:checked::after {
+  content: "";
+  inline-size: 8px;
+  block-size: 4px;
+  border-inline-start: 1.5px solid #FFFFFF;
+  border-block-end: 1.5px solid #FFFFFF;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.login-route .auth-remember input[type="checkbox"]:focus-visible,
+.login-route .consent-check input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 2px;
+}
+
+.login-route .auth-remember input[type="checkbox"]:disabled,
+.login-route .consent-check input[type="checkbox"]:disabled {
+  cursor: wait;
+  opacity: .5;
+}
+
+.login-route .consent-check input[type="checkbox"][aria-invalid="true"],
+.login-route .login-form .consent-check input[type="checkbox"][aria-invalid="true"] {
+  border-color: var(--login-error);
+  box-shadow: 0 0 0 3px rgb(190 18 60 / 12%);
+  outline: 0;
+}
+
+.login-route .login-form__options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block: -4px;
+}
+
+.login-route .auth-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--login-brand);
+  font: inherit;
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 160ms ease-out;
+}
+
+.login-route .auth-text-button:hover:not(:disabled) {
+  color: var(--login-brand-hover);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.login-route .auth-text-button:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 2px;
+}
+
+.login-route .auth-text-button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.login-route .login-form .button.login-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--login-brand);
+  border-radius: var(--ui-radius-control);
+  background: var(--login-brand);
+  color: var(--ui-color-text-inverse);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 10%);
+  transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out, opacity 160ms ease-out;
+}
+
+.login-route .login-form .button.login-submit svg {
+  display: block;
+}
+
+.login-route .login-form .button.login-submit svg:not(.login-spinner) {
+  transition: transform 160ms ease-out;
+}
+
+.login-route .login-form .button.login-submit:hover:not(:disabled) {
+  border-color: var(--login-brand-hover);
+  background: var(--login-brand-hover);
+  box-shadow: 0 2px 6px rgb(79 70 229 / 24%);
+}
+
+.login-route .login-form .button.login-submit:hover:not(:disabled) svg:not(.login-spinner) {
+  transform: translateX(2px);
+}
+
+.login-route .login-form .button.login-submit:active:not(:disabled) {
+  border-color: var(--login-brand-active);
+  background: var(--login-brand-active);
+}
+
+.login-route .login-form .button.login-submit:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 2px;
+}
+
+.login-route .login-form .button.login-submit:disabled {
+  border-color: var(--ui-color-disabled-background);
+  background: var(--ui-color-disabled-background);
+  color: var(--ui-color-disabled-text);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.login-route .login-form .button.login-submit[aria-busy="true"]:disabled {
+  border-color: var(--login-brand);
+  background: var(--login-brand);
+  color: var(--ui-color-text-inverse);
+  cursor: wait;
+  opacity: .72;
+}
+
+.login-route .login-spinner {
+  animation: lex-login-spin 800ms linear infinite;
+}
+
+@keyframes lex-login-spin {
+  to { transform: rotate(360deg); }
+}
+
+.login-route .auth-feedback {
+  margin: 0 0 24px;
+}
+
+.login-route .auth-feedback--bottom {
+  margin: 24px 0 0;
+}
+
+.login-route .auth-feedback .status-message {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid;
+  border-radius: var(--ui-radius-field);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.login-route .auth-feedback .status-error {
+  border-color: #FECDD3;
+  background: var(--login-error-bg);
+  color: var(--login-error);
+}
+
+.login-route .auth-feedback .status-success {
+  border-color: #A7F3D0;
+  background: var(--login-success-bg);
+  color: var(--login-success);
+}
+
+.login-route .auth-feedback .auth-resend-button {
+  inline-size: 100%;
+  margin-block-start: 4px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.login-route .auth-secondary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-block-start: 16px;
+}
+
+/* 注册成功：同一任务流里的下一步 */
+.login-route .registration-success {
+  display: grid;
+  gap: 24px;
+}
+
+.login-route .registration-success__heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-route .registration-success__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border: 1px solid var(--login-brand-line);
+  border-radius: 999px;
+  background: var(--login-brand-soft);
+  color: var(--login-brand);
+}
+
+.login-route .registration-success__heading h2 {
+  margin: 0;
+  color: var(--login-ink);
+  font-family: var(--lx-font);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -.02em;
+}
+
+.login-route .registration-success ol {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lex-register-step;
+}
+
+.login-route .registration-success li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  color: var(--login-muted);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.7;
+  counter-increment: lex-register-step;
+}
+
+.login-route .registration-success li::before {
+  content: counter(lex-register-step);
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-block-start: 2px;
+  border: 1px solid var(--login-brand-line);
+  border-radius: 999px;
+  background: var(--login-brand-soft);
+  color: var(--login-brand);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.login-route .registration-success .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--login-brand);
+  border-radius: var(--ui-radius-control);
+  background: var(--login-brand);
+  color: var(--ui-color-text-inverse);
+  font-family: var(--lx-font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 10%);
+}
+
+.login-route .registration-success .button:hover {
+  border-color: var(--login-brand-hover);
+  background: var(--login-brand-hover);
+}
+
+.login-route .registration-success .button:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 2px;
+}
+
+.login-route .registration-success .button svg {
+  display: block;
+}
+
+.login-route .registration-success .auth-resend-button {
+  justify-self: center;
+  inline-size: auto;
+  margin-block-start: -8px;
+}
+
+/* 降级状态 */
+.login-route .auth-message-card .auth-heading {
+  margin-block-end: 16px;
+}
+
+.login-route .auth-message-card .auth-notice {
+  display: block;
+  margin-block-end: 0;
+}
+
+.login-route .auth-panel.signed-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  inline-size: 100%;
+  padding: 32px;
+  border: 1px solid var(--login-line);
+  border-radius: var(--ui-radius-card);
+  background: var(--login-surface);
+  box-shadow: var(--ui-shadow-2);
+}
+
+.login-route .auth-label {
+  margin-block-end: 8px;
+  color: var(--login-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* 页脚 */
+.login-route .login-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  inline-size: 100%;
+  max-inline-size: 1280px;
+  margin-inline: auto;
+  padding: 24px 48px calc(24px + env(safe-area-inset-bottom));
+  border: 0;
+  color: var(--login-muted);
+  font-family: var(--lx-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.login-route .login-footer nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.login-route .login-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  border-radius: 4px;
+  color: var(--login-ink);
+  transition: color 160ms ease-out;
+}
+
+.login-route .login-footer a:hover {
+  color: var(--login-brand);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.login-route .login-footer a:focus-visible {
+  outline: 2px solid var(--login-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1080px) {
+  .login-route .login-topbar {
+    padding-inline: 40px;
+  }
+
+  .login-route .login-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+    gap: 64px;
+    padding-inline: 40px;
+  }
+
+  .login-route .login-footer {
+    padding-inline: 40px;
+  }
+}
+
+@media (max-width: 980px) {
+  .login-route .login-topbar {
+    padding-inline: 32px;
+  }
+
+  .login-route .login-stage {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 32px;
+    padding: 32px;
+  }
+
+  .login-route .login-brand {
+    align-items: center;
+    text-align: center;
+  }
+
+  .login-route .login-brand__copy {
+    max-inline-size: 480px;
+  }
+
+  .login-route .login-brand h1 {
+    font-size: 40px;
+    line-height: 1.15;
+  }
+
+  .login-route .login-brand__intro {
+    margin-block-start: 16px;
+    font-size: 16px;
+    line-height: 1.7;
+  }
+
+  .login-route .login-main {
+    justify-content: center;
+  }
+
+  .login-route .lex-auth-card {
+    margin-inline: auto;
+  }
+
+  .login-route .auth-view-tabs button,
+  .login-route .auth-heading {
+    font-size: 28px;
+  }
+
+  .login-route .auth-view-tabs button {
+    font-size: 22px;
+  }
+
+  .login-route .login-footer {
+    padding-inline: 32px;
+  }
+}
+
+@media (max-width: 640px) {
+  .login-route .login-topbar {
+    block-size: 64px;
+    gap: 10px;
+    padding-inline: 20px;
+  }
+
+  .login-route .login-topbar__brand .lexora-logo {
+    inline-size: 104px;
+    block-size: 30px;
+  }
+
+  .login-route .login-topbar__course {
+    display: none;
+  }
+
+  .login-route .login-stage {
+    gap: 32px;
+    padding: 24px 20px 32px;
+  }
+
+  .login-route .login-brand__copy {
+    max-inline-size: 100%;
+  }
+
+  .login-route .login-brand__intro {
+    display: none;
+  }
+
+  .login-route .lex-auth-card {
+    max-inline-size: 432px;
+    padding: 32px;
+  }
+
+  .login-route .auth-notice {
+    margin-block-end: 24px;
+  }
+
+  .login-route .auth-view-tabs {
+    margin-block-end: 32px;
+  }
+
+  .login-route .auth-heading {
+    margin-block-end: 32px;
+  }
+
+  .login-route .login-footer {
+    flex-direction: column;
+    align-items: center;
+    gap: 4px 16px;
+    padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+
+  .login-route .login-footer nav {
+    gap: 24px;
+  }
+
+  .login-route .login-footer a {
+    min-block-size: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-route *,
+  .login-route *::before,
+  .login-route *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+
+  .login-route .login-form .button.login-submit:hover:not(:disabled) svg:not(.login-spinner) {
+    transform: none;
+  }
+
+  .login-route .login-spinner {
+    animation: lex-login-pulse 1.2s ease-in-out infinite !important;
+  }
+}
+
+@keyframes lex-login-pulse {
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
+}

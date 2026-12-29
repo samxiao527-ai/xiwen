@@ -6,13 +6,43 @@ const workspaceCss = readFileSync(path.join(process.cwd(), 'src/app/report-works
 const shellCss = readFileSync(path.join(process.cwd(), 'src/app/product-shell.css'), 'utf8');
 const portfolioCss = readFileSync(path.join(process.cwd(), 'src/app/portfolio.css'), 'utf8');
 const composer = readFileSync(path.join(process.cwd(), 'src/components/essay-composer.tsx'), 'utf8');
+const composerCss = readFileSync(path.join(process.cwd(), 'src/app/essay-composer.css'), 'utf8');
+const newReportPage = readFileSync(path.join(process.cwd(), 'src/app/reports/new/page.tsx'), 'utf8');
 
 describe('产品界面细节与阅读优先级', () => {
-  it('报告创建保留一个主标题，并使用克制的表单标题', () => {
-    expect(composer).toContain("'作文信息'");
-    expect(composer).toContain("'修改作文内容'");
-    expect(shellCss).toMatch(/\.report-new-header h1\s*\{[^}]*font-size:\s*30px/);
-    expect(shellCss).toMatch(/\.report-new-main \.section-heading h2\s*\{[^}]*font-size:\s*20px/);
+  it('报告创建只保留一个品牌无衬线主标题，表单不再叠第二层标题与说明', () => {
+    expect(newReportPage).toContain("'生成详细报告'");
+    expect(newReportPage).toContain("'修改并生成新一版报告'");
+    expect(newReportPage).not.toContain('eyebrow');
+    expect(composer).not.toContain("'作文信息'");
+    expect(composer).not.toContain('修改作文内容');
+    expect(composerCss).toMatch(/\.report-new-header h1\s*\{[^}]*font-family:\s*var\(--rn-sans\)/);
+    expect(composerCss).toMatch(/\.report-new-header h1\s*\{[^}]*font-weight:\s*600/);
+    expect(composerCss).toMatch(/\.report-new-header h1\s*\{[^}]*font-size:\s*clamp\(/);
+    expect(composerCss).toMatch(/\.essay-response__title\s*\{[^}]*font-family:\s*var\(--rn-sans\)/);
+    for (const serif of ['Songti', 'STSong', 'Noto Serif', 'SimSun', '--rn-serif']) {
+      expect(composerCss, serif).not.toContain(serif);
+    }
+    expect(shellCss).toMatch(/\.report-new-main\s*\{[^}]*flex:\s*1/);
+  });
+
+  it('报告创建页配色与工作台一致：白底浅灰侧栏、蓝色主按钮，其余中性色，不使用米色或朱红', () => {
+    expect(composerCss).toContain('--rn-canvas: #ffffff;');
+    expect(composerCss).toContain('--rn-sidebar: #f9fafb;');
+    expect(composerCss).toContain('--rn-button: #0f0f0f;');
+    expect(composerCss).toContain('--rn-primary: #4f46e5;');
+    expect(composerCss).toContain('--rn-primary-hover: #4338ca;');
+    expect(composerCss).toContain('--rn-primary-active: #312e81;');
+    expect(composerCss).toContain('--rn-focus: #4f46e5;');
+    expect(composerCss).not.toContain('#6366f1');
+    expect(composerCss).toContain('--rn-focus-halo: rgb(99 102 241 / 7%);');
+    expect(composerCss).toMatch(/\.button-primary\s*\{[^}]*background:\s*var\(--rn-primary\)/);
+    expect(composerCss).toMatch(/\.button-primary:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--rn-primary-hover\)/);
+    expect(composerCss).toMatch(/\.button-primary:disabled\s*\{[^}]*background:\s*var\(--rn-button-disabled\)/);
+    expect(composerCss).toMatch(/input:checked \+ span\s*\{[^}]*background:\s*var\(--rn-primary\)/);
+    expect(composerCss).toMatch(/\.status-info\s*\{[^}]*background:\s*#f5f5f5/);
+    expect(composerCss).not.toContain('--rn-accent');
+    expect(composerCss).not.toMatch(/#f6f1e7|#fbf8f1|#b0392b|#8f2c21|#f1ebdd|#dcd2bf|#eef2ff/i);
   });
 
   it('报告主列保留真实的左右留白，而不是被弹性布局撑满', () => {

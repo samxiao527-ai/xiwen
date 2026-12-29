@@ -22,7 +22,7 @@ function formatDate(iso: string): string {
 
 function ReportList({ reports, activeId, onOpen }: { reports: ReportSummary[]; activeId?: string; onOpen?: () => void }) {
   if (reports.length === 0) {
-    return <div className="sidebar-empty"><FileText size={20} aria-hidden="true" /><p>还没有历史报告</p><span>提交一篇作文后，详细报告会保存在这里。</span></div>;
+    return <div className="sidebar-empty"><FileText size={20} aria-hidden="true" /><p>还没有历史报告</p></div>;
   }
   return (
     <ol className="report-history-list">

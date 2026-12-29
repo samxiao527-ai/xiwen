@@ -20,7 +20,7 @@ export function serverErrorMetadata(error: unknown): { name: string; status: num
 export function toUserErrorMessage(error: unknown, context: UserErrorContext = 'task'): string {
   const { name, message, status, code } = errorDetails(error);
   if (code === 'PILOT_REPORT_ACCESS_REQUIRED') {
-    return '当前账号未加入机构试点，无法生成新的详细报告；历史报告与免费答疑仍可使用。';
+    return '当前账号未加入机构试点，无法生成新的详细报告；历史报告与答疑仍可使用。';
   }
   if (name === 'AbortError' || name === 'TimeoutError' || /timed? ?out|timeout|deadline exceeded/i.test(message)) {
     return '评分超时，系统会尝试自动重试；若多次失败请稍后再试，原文已保存。';

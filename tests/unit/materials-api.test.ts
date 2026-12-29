@@ -87,13 +87,13 @@ describe('POST /api/materials 材料上传', () => {
     expect(mocks.extractGuiding).toHaveBeenCalledWith(expect.any(String), purpose);
   });
 
-  it('优先用客户端 OCR 压缩副本提取文字，但仍保存原始文件字节', async () => {
+  it('学生作文图片优先用客户端 OCR 压缩副本提取文字，但仍保存原始文件字节', async () => {
     const original = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2])], '广告原文.png', { type: 'image/png' });
     const ocr = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9])], '广告原文.jpg', { type: 'image/jpeg' });
     const form = new FormData();
     form.set('file', original);
     form.set('ocrFile', ocr);
-    form.set('purpose', 'source');
+    form.set('purpose', 'essay');
     const response = await uploadMaterialRoute(new Request('http://localhost/api/materials', { method: 'POST', body: form }));
     expect(response.status).toBe(200);
     expect(mocks.extractUploadedText).toHaveBeenCalledWith(expect.objectContaining({ name: '广告原文.jpg', type: 'image/jpeg', size: ocr.size }));
@@ -118,6 +118,59 @@ describe('POST /api/materials 材料上传', () => {
 
     mocks.requireUser.mockRejectedValue(new UnauthorizedError('未登录'));
     expect((await uploadMaterialRoute(materialRequest(new File(['x'], 'a.txt'), 'source'))).status).toBe(401);
+  });
+
+  it('原文是照片时只保存原件，完全不调用 OCR 或引导题文字提取', async () => {
+    const png = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], '原文照片.png', { type: 'image/png' });
+    const response = await uploadMaterialRoute(materialRequest(png, 'source'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      material,
+      text: '',
+      guidingQuestion: null,
+      guidingQuestionStatus: 'unavailable',
+    });
+    expect(mocks.saveMaterial).toHaveBeenCalledTimes(1);
+    expect(mocks.extractUploadedText).not.toHaveBeenCalled();
+    expect(mocks.extractGuiding).not.toHaveBeenCalled();
+  });
+
+  it('非图片原文仍走文字提取与引导题抽取', async () => {
+    const response = await uploadMaterialRoute(materialRequest(new File(['引导题：广告如何吸引读者？\n\n一则广告的正文。'], '原文.txt', { type: 'text/plain' }), 'source'));
+    expect(response.status).toBe(200);
+    expect(mocks.extractUploadedText).toHaveBeenCalledTimes(1);
+    expect(mocks.extractGuiding).toHaveBeenCalledWith('引导题：广告如何吸引读者？\n\n一则广告的正文。', 'source');
+  });
+
+  it('作文正文图片 OCR 失败时返回错误且不保存半成品', async () => {
+    mocks.extractUploadedText.mockRejectedValue(new Error('未读取到文字；请换一张清晰的图片'));
+    const png = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], '作文照片.png', { type: 'image/png' });
+    const response = await uploadMaterialRoute(materialRequest(png, 'essay'));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain('未读取到文字');
+    expect(mocks.saveMaterial).not.toHaveBeenCalled();
+  });
+
+  it('作文正文图片识别成功时不提取引导题', async () => {
+    mocks.extractUploadedText.mockResolvedValue('第一段作文正文，足以用于批改。');
+    const png = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], '作文照片.png', { type: 'image/png' });
+    const response = await uploadMaterialRoute(materialRequest(png, 'essay'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      material,
+      text: '第一段作文正文，足以用于批改。',
+      guidingQuestion: null,
+      guidingQuestionStatus: 'not_found',
+    });
+    expect(mocks.saveMaterial).toHaveBeenCalledTimes(1);
+    expect(mocks.extractGuiding).not.toHaveBeenCalled();
+  });
+
+  it('作文正文上传拒绝非图片文件', async () => {
+    const response = await uploadMaterialRoute(materialRequest(new File(['足够长的作文正文内容。'], '作文.txt', { type: 'text/plain' }), 'essay'));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain('图片');
+    expect(mocks.saveMaterial).not.toHaveBeenCalled();
   });
 
   it('提取失败返回可执行的用户指引，且不保存半成品', async () => {

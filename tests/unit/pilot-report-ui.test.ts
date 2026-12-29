@@ -38,7 +38,9 @@ describe('机构试点报告表单', () => {
     expect(html).toContain('保存草稿');
     expect(html).toMatch(/<button(?=[^>]*type="submit")(?=[^>]*disabled="")[^>]*>生成详细报告<\/button>/);
     expect(html).toContain('href="/chat"');
-    expect(html).toContain('返回免费答疑');
+    expect(html).toContain('返回学习答疑');
+    expect(html).not.toContain('免费答疑');
+    expect(html).not.toContain('你仍可填写作文、上传文件和保存草稿。');
     expectNoPersonalPurchase(html);
   });
 

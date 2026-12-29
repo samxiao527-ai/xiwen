@@ -216,3 +216,57 @@ describe('作文证据逐字校验', () => {
     expect(verifyEssayEvidence(content, { paragraph: 1, excerpt: '  ' })).toBe(false);
   });
 });
+
+describe('只有原文图片直接进入批改模型', () => {
+  const sourceImage = { id: '11111111-1111-4111-8111-111111111111', name: '原文.png', mimeType: 'image/png', size: 2048 };
+  const essayImage = { id: '22222222-2222-4222-8222-222222222222', name: '作文.png', mimeType: 'image/png', size: 4096 };
+  const imageInput = {
+    userId: 'user-1', course: 'language_literature' as const, level: 'SL' as const, assessmentType: 'paper1' as const,
+    responses: [{ sourceText: '', guidingQuestion: '作者如何表现归乡？', content: '分析正文'.repeat(30), sourceFile: sourceImage, contentFile: essayImage }],
+  };
+
+  it('只把原文图片交给生成模型，学生作文图片不送模型且按转写文字严格核验证据', async () => {
+    let capturedPrompt = '';
+    let capturedImages: Array<{ role: string; responseIndex: number; material: { name: string; mimeType: string }; bytes: Uint8Array }> = [];
+    let query = '';
+    const report = await buildGradingReport(imageInput, {
+      retrieve: async ({ query: nextQuery }) => { query = nextQuery; return { knowledge: [], samples: [] }; },
+      loadImage: async (_userId, material) => ({ bytes: Uint8Array.from([material.name.length, 7]), mimeType: 'image/png' }),
+      generate: async (prompt, options = {}) => {
+        capturedPrompt = prompt;
+        capturedImages = options.images ?? [];
+        return aiReport;
+      },
+    });
+    expect(report.totalScore).toBe(16);
+    expect(capturedImages.map((image) => image.role)).toEqual(['source']);
+    expect(capturedImages.map((image) => image.responseIndex)).toEqual([0]);
+    expect(capturedImages.map((image) => image.material.name)).toEqual(['原文.png']);
+    expect(capturedImages[0].bytes).toEqual(Uint8Array.from(['原文.png'.length, 7]));
+    expect(capturedPrompt).toContain('原文图片输入说明');
+    expect(capturedPrompt).toContain('应答 1 被分析原文图片');
+    expect(capturedPrompt).not.toContain('应答 1 学生作文图片');
+    expect(capturedPrompt).toContain('作者如何表现归乡？');
+    expect(query).toContain('作者如何表现归乡？');
+  });
+
+  it('学生作文图片存在但转写文字中没有证据时仍然核验失败', async () => {
+    const bad = structuredClone(aiReport);
+    bad.responses[0].criteria[0].essayEvidence = { paragraph: 1, excerpt: '图片里才有但文字里没有的句子' };
+    await expect(buildGradingReport(imageInput, {
+      retrieve: async () => ({ knowledge: [], samples: [] }),
+      loadImage: async () => ({ bytes: Uint8Array.from([1]), mimeType: 'image/png' }),
+      generate: async () => bad,
+    })).rejects.toThrow('作文证据');
+  });
+
+  it('原文图片原件读不到时明确失败，不把空文本当成完整原文送去评分', async () => {
+    let generated = false;
+    await expect(buildGradingReport(imageInput, {
+      retrieve: async () => ({ knowledge: [], samples: [] }),
+      loadImage: async () => null,
+      generate: async () => { generated = true; return aiReport; },
+    })).rejects.toThrow('无法读取上传的图片原件');
+    expect(generated).toBe(false);
+  });
+});

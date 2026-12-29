@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase.auth.signUp({
       email: input.email!,
       password: input.password!,
-      options: { emailRedirectTo: buildEmailRedirect(request, input.next, input.consent) },
+      options: { emailRedirectTo: buildEmailRedirect(request, input.next, input.consent, input.trainingConsent) },
     });
     if (error) {
       if (isExpectedMailOutcome(error)) return Response.json({ ok: true, message: EMAIL_ACCEPTED_MESSAGE });

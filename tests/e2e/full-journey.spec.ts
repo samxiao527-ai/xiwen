@@ -70,7 +70,7 @@ test('登录到报告、修改稿、打印与带出处答疑的完整旅程', as
   }
 });
 
-test('上传控件位于正文前，覆盖非空正文前可取消或确认', async ({ page }) => {
+test('上传控件坐在正文输入框内，覆盖非空正文前可取消或确认', async ({ page }) => {
   const student = await createStudent();
   const original = '这是已经粘贴的作文正文，不能在未确认时被上传结果覆盖。';
   const replacement = '这是上传文件解析出的新正文，只有确认后才应该填入。';
@@ -80,12 +80,14 @@ test('上传控件位于正文前，覆盖非空正文前可取消或确认', as
       status: 200, contentType: 'application/json', body: JSON.stringify({ text: replacement }),
     }));
     await page.goto('/reports/new');
-    await expect(page.getByText(/上传作文并自动填入，或直接粘贴到下方/)).toBeVisible();
     const upload = page.locator('#upload-0');
     const content = page.locator('#content-0');
+    await expect(content.locator('..').getByRole('button', { name: '上传作文', exact: true })).toBeVisible();
     expect(await upload.evaluate((element) => {
       const textarea = document.querySelector('#content-0');
-      return textarea !== null && (element.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      return textarea !== null
+        && element.closest('.essay-input') === textarea.closest('.essay-input')
+        && (element.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
     })).toBe(true);
 
     await content.fill(original);
@@ -169,7 +171,7 @@ test('上传中提交后，完成回调不得穿透锁定或显示已填入', as
     await page.locator('#upload-0').setInputFiles({ name: 'essay.txt', mimeType: 'text/plain', buffer: Buffer.from(uploaded) });
     await uploadStarted;
     await page.getByRole('button', { name: '生成详细报告', exact: true }).click();
-    await expect(page.getByText('本次提交内容已锁定，生成完成后可继续修改')).toBeVisible();
+    await expect(page.getByText('正在生成详细报告', { exact: true })).toBeVisible();
     page.on('dialog', (dialog) => {
       confirmations += 1;
       void dialog.accept();
@@ -206,7 +208,7 @@ test('提交期间锁定正文、考核选项、上传和草稿保存，失败�
     await page.locator('#content-0').fill('作者借改道的河流表现归乡者的陌生感，并以旧居与现实的对比组织全文。');
     await page.getByRole('button', { name: '生成详细报告', exact: true }).click();
 
-    await expect(page.getByText('本次提交内容已锁定，生成完成后可继续修改')).toBeVisible();
+    await expect(page.getByText('正在生成详细报告', { exact: true })).toBeVisible();
     await expect(page.locator('#source-0')).toHaveAttribute('readonly', '');
     await expect(page.locator('#question-0')).toHaveAttribute('readonly', '');
     await expect(page.locator('#content-0')).toHaveAttribute('readonly', '');

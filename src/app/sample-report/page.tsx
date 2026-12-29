@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { ReportView } from '@/components/report-view';
 import { sampleGradingInput, sampleReport, SAMPLE_REPORT_TITLE } from '@/lib/sample-report';
 import '@/app/report-workspace.css';
@@ -12,7 +11,7 @@ export default function SampleReportPage() {
   return (
     <main className="shell report-shell report-shell--workspace" id="content" tabIndex={-1}>
       <p className="sample-banner">
-        这是一份样例报告（作文为虚构）。你可以使用<Link href="/chat">免费答疑</Link>；<Link href="/reports/new">机构试点详细批改</Link>需由机构开通，提供同样带出处、可导出的反馈。
+        这是一份样例报告，作文为虚构，仅用于演示报告效果。详细批改目前面向机构试点账号开放。
       </p>
       <ReportView
         variant="workspace"

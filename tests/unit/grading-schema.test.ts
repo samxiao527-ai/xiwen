@@ -48,6 +48,45 @@ describe('批改输入', () => {
   });
 });
 
+describe('图片原件的批改输入', () => {
+  const imageFile = { id: '11111111-1111-4111-8111-111111111111', name: '原文.png', mimeType: 'image/png', size: 2048 };
+
+  it('只上传原文图片、原文与引导题留空时可以提交 Paper 1，但作文正文必须有文字', () => {
+    const result = parseGradingInput({
+      course: 'language_literature', level: 'SL', assessmentType: 'paper1',
+      responses: [{ sourceText: '', guidingQuestion: '', content: paper1Response.content, sourceFile: imageFile }],
+    });
+    expect(result.assessmentType).toBe('paper1');
+  });
+
+  it('作文正文图片不能替代正文文字：必须先 OCR 转成文字再提交', () => {
+    expect(() => parseGradingInput({
+      course: 'language_literature', level: 'SL', assessmentType: 'paper1',
+      responses: [{ ...paper1Response, content: '', contentFile: { ...imageFile, name: '作文.png' } }],
+    })).toThrow('作文正文太短');
+  });
+
+  it('引导题图片不能替代引导题文字；只有原文图片才允许引导题留空', () => {
+    expect(() => parseGradingInput({
+      course: 'language_literature', level: 'SL', assessmentType: 'paper1',
+      responses: [{ ...paper1Response, guidingQuestion: '', guidingFile: { ...imageFile, name: '题目.png' } }],
+    })).toThrow('请提供引导题');
+  });
+
+  it('Paper 2 的题目与正文都必须有文字，图片原件只用于回看', () => {
+    expect(() => parseGradingInput({
+      course: 'language_literature', level: 'SL', assessmentType: 'paper2',
+      question: '', works: ['作品甲', '作品乙'], content: '比较分析正文'.repeat(20),
+      questionFile: { ...imageFile, name: '题目.png' },
+    })).toThrow('请提供所答题目');
+    expect(() => parseGradingInput({
+      course: 'language_literature', level: 'SL', assessmentType: 'paper2',
+      question: '比较两位作者如何表现孤独。', works: ['作品甲', '作品乙'], content: '',
+      contentFile: { ...imageFile, name: '正文.png' },
+    })).toThrow('作文正文太短');
+  });
+});
+
 describe('模型候选报告校验', () => {
   it('接受结构完整的候选报告并保留 Paper 1 双引证', () => {
     const parsed = parseAiGrading(validAi, 'paper1', 'SL');

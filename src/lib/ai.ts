@@ -1,8 +1,8 @@
 import 'server-only';
 import { generateText, Output } from 'ai';
 import { createDeepSeek } from '@ai-sdk/deepseek';
-import { aiGradingSchema } from '@/lib/grading/schema';
-import { GRADING_SYSTEM_PROMPT } from '@/lib/grading/prompt';
+import { aiGradingSchema, type GradingImageAttachment } from '@/lib/grading/schema';
+import { GRADING_SYSTEM_PROMPT, gradingImageLabel } from '@/lib/grading/prompt';
 import { aiEssayObservationSchema } from '@/lib/analysis/schema';
 import { ANALYSIS_SYSTEM_PROMPT } from '@/lib/analysis/prompt';
 import { chatIntentCandidateSchema } from '@/lib/chat/schema';
@@ -99,7 +99,7 @@ export function getGradingTimeoutMs(): number {
 }
 
 export function getGradingModelId(): string {
-  return process.env.GRADING_MODEL ?? 'deepseek-v4-pro';
+  return process.env.GRADING_MODEL ?? 'deepseek-flash';
 }
 
 export function getAnalysisModelId(): string {
@@ -254,21 +254,46 @@ export async function generateQuickEssayReview(input: {
 
 export async function generateGradingCandidate(
   prompt: string,
-  options: { previousAttempts?: number } = {},
+  options: { previousAttempts?: number; images?: GradingImageAttachment[] } = {},
 ): Promise<unknown> {
-  const generate = async (model: ReturnType<typeof deepseek>, modelId: string, remainingMs: number) => {
+  const images = options.images ?? [];
+  // 评分默认统一使用 Flash；含被分析原文图片时也必须由原生多模态模型直接读图。
+  const modelId = images.length > 0 ? getVisionModelId() : getGradingModelId();
+  // DeepSeek 思考模式默认开启且忽略 temperature；Flash 评分/读图关闭思考以降低延迟。
+  const disableThinking = modelId === 'deepseek-flash' || modelId === getVisionModelId();
+  const generate = async (remainingMs: number) => {
+    const request = images.length > 0
+      ? {
+        messages: [{
+          role: 'user' as const,
+          content: [
+            { type: 'text' as const, text: prompt },
+            ...images.flatMap((image) => [
+              { type: 'text' as const, text: `【${gradingImageLabel(image.role, image.responseIndex)}｜原件：${image.material.name}】` },
+              {
+                type: 'file' as const,
+                mediaType: image.material.mimeType,
+                data: { type: 'data' as const, data: image.bytes },
+                filename: image.material.name,
+              },
+            ]),
+          ],
+        }],
+      }
+      : { prompt };
     const { output } = await loggedModelCall(modelId, () => generateText({
-      model,
+      model: deepseek(modelId),
       output: Output.object({ schema: aiGradingSchema }),
       system: GRADING_SYSTEM_PROMPT,
-      prompt,
+      ...request,
       temperature: 0,
+      ...(disableThinking ? { providerOptions: { deepseek: { thinking: { type: 'disabled' as const } } } } : {}),
       abortSignal: AbortSignal.timeout(remainingMs),
     }));
     return output;
   };
   return generateWithFallback({
-    primary: (remainingMs) => generate(deepseek(getGradingModelId()), getGradingModelId(), remainingMs),
+    primary: generate,
     previousAttempts: options.previousAttempts,
     timeoutMs: getGradingTimeoutMs(),
   });

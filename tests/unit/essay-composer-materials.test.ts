@@ -27,24 +27,45 @@ function render(initialInput?: GradingInput) {
   }));
 }
 
-describe('作文信息输入页的材料上传入口', () => {
-  it('Paper 1 为被分析原文与引导题分别提供上传入口，保留原有作文上传与字段 id', () => {
+describe('详细报告创建页：上传坐在输入框里', () => {
+  it('Paper 1 的原文、引导题上传与正文上传都在各自输入框内部，字段 id 不变', () => {
     const html = render();
     for (const id of ['source-0', 'source-upload-0', 'question-0', 'guiding-upload-0', 'upload-0', 'content-0']) {
       expect(html).toContain(`id="${id}"`);
     }
-    expect(html.indexOf('id="upload-0"')).toBeLessThan(html.indexOf('id="content-0"'));
-    expect(html).toContain('上传作文并自动填入，或直接粘贴到下方');
-    expect(html).toContain('上传被分析原文文档');
-    expect(html).toContain('上传引导题文档');
-    expect(html).toContain('若已出现在上方原文文档中，上传原文后会自动识别并填入');
-    expect(html).toContain('文档中含引导题时，AI 会识别并填入下方引导题');
-    expect(html).toContain('图片自动 OCR');
+    const order = ['source-0', 'source-upload-0', 'question-0', 'guiding-upload-0', 'content-0', 'upload-0']
+      .map((id) => html.indexOf(`id="${id}"`));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html.match(/class="(?:upload-field|material-upload) essay-input"/g)?.length).toBe(3);
+    expect(html).toContain('class="upload-field essay-input"');
+    expect(html).toContain('aria-label="上传被分析原文文档"');
+    expect(html).toContain('aria-label="上传引导题文档"');
+    expect(html).toContain('aria-label="上传作文文件"');
+    expect(html).toContain('<span>上传原文</span>');
+    expect(html).toContain('<span>上传题目</span>');
+    expect(html).toContain('<span>上传作文</span>');
     expect(html).toContain('type="file"');
     expect(html).toContain('accept=".txt,.md,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp"');
   });
 
-  it('Paper 1 HL 显示两篇应答，各自拥有独立的材料上传入口', () => {
+  it('页面不再出现描述性小字、步骤指引或提示卡片', () => {
+    const html = render();
+    for (const removed of [
+      '上传作文并自动填入，或直接粘贴到下方',
+      '填写指引',
+      '选择卷别与级别',
+      '2021 版评分细则',
+      '必填 · 上传后请核对识别结果',
+      '评分通常在 60 秒内完成',
+      '上传的原件会随草稿与报告保存',
+      'AI 会自动 OCR',
+    ]) {
+      expect(html).not.toContain(removed);
+    }
+  });
+
+  it('Paper 1 HL 显示两篇应答，各自拥有独立的输入框内上传入口', () => {
     const input: GradingInput = {
       course: 'language_literature',
       level: 'HL',
@@ -68,14 +89,18 @@ describe('作文信息输入页的材料上传入口', () => {
     for (const id of ['source-upload-0', 'guiding-upload-0', 'source-upload-1', 'guiding-upload-1', 'upload-1', 'content-1']) {
       expect(html).toContain(`id="${id}"`);
     }
-    expect(html).toContain('原件已保存');
+    expect(html).toContain('应答 1');
+    expect(html).toContain('应答 2');
     expect(html).toContain('被分析原文·广告.png');
     expect(html).toContain('引导题.docx');
     expect(html).toContain(`href="/api/materials/${sourceFile.id}"`);
     expect(html).toContain(`href="/api/materials/${guidingFile.id}"`);
+    expect(html).toContain('aria-label="移除附件 被分析原文·广告.png"');
+    expect(html).toContain('aria-label="移除附件 引导题.docx"');
+    expect(html).not.toContain('原件已保存');
   });
 
-  it('Paper 2 的所答题目（引导题）同样支持上传并由 AI 提取，保留原字段与作品输入', () => {
+  it('Paper 2 的所答题目同样在输入框内上传，保留原字段与作品输入', () => {
     const input: GradingInput = {
       course: 'language_literature',
       level: 'SL',
@@ -89,21 +114,22 @@ describe('作文信息输入页的材料上传入口', () => {
     for (const id of ['paper2-question', 'paper2-question-upload', 'work-1', 'work-2', 'paper2-upload', 'paper2-content']) {
       expect(html).toContain(`id="${id}"`);
     }
-    expect(html).toContain('上传所答题目文档');
-    expect(html).toContain('AI 从文档中提取所答题目');
-    expect(html).toContain('原件已保存');
+    expect(html).toContain('aria-label="上传所答题目文档"');
+    expect(html.indexOf('id="paper2-question"')).toBeLessThan(html.indexOf('id="paper2-question-upload"'));
+    expect(html.indexOf('id="paper2-content"')).toBeLessThan(html.indexOf('id="paper2-upload"'));
     expect(html).toContain('所答题目.pdf');
     expect(html).toContain(`href="/api/materials/${guidingFile.id}"`);
     expect(html).not.toContain('id="source-upload-0"');
   });
 
-  it('工作台式表单包含步骤指引、单选卡片与锁定状态', () => {
+  it('卷别与级别用真实单选控件，主操作保留提交按钮', () => {
     const html = render();
-    expect(html).toContain('填写指引');
-    expect(html).toContain('选择卷别与级别');
-    expect(html).toContain('choice-option');
     expect(html).toMatch(/name="assessment"[^>]*value="paper1"/);
+    expect(html).toMatch(/name="assessment"[^>]*value="paper2"/);
     expect(html).toMatch(/name="level"[^>]*value="SL"/);
+    expect(html).toMatch(/name="level"[^>]*value="HL"/);
     expect(html).toContain('生成详细报告');
+    expect(html).not.toContain('choice-option');
+    expect(html).not.toContain('essay-composer__guide');
   });
 });

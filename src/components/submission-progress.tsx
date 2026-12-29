@@ -11,12 +11,9 @@ export function SubmissionProgress({ phase }: { phase: 'reading' | 'grading' }) 
 
   return (
     <section className="submission-progress" aria-label="批改进度">
-      <div>
-        <strong>{phase === 'reading' ? '正在读取作文文件' : '已收到作文，正在对照标准生成反馈'}</strong>
-        <p>{phase === 'grading' ? '系统正在核查评分依据与原文引用，请勿关闭页面。' : '文件只用于本次批改。'}</p>
-      </div>
-      <progress aria-label="正在处理" />
+      <strong>{phase === 'reading' ? '正在读取作文文件' : '正在生成详细报告'}</strong>
       <span>已等待 {seconds} 秒</span>
+      <progress aria-label="正在处理" />
     </section>
   );
 }

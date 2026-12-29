@@ -47,14 +47,13 @@ test.describe('聊天输入区', () => {
     await expect(page.getByRole('button', { name: '附件' })).toBeVisible();
     await expect(page.getByLabel('输入消息')).toBeVisible();
     await expect(page.getByRole('button', { name: '发送' })).toBeVisible();
-    const deepGrade = page.getByRole('button', { name: '深度批改', exact: true });
-    const useEvidence = page.getByRole('button', { name: '作品证据', exact: true });
-    await expect(deepGrade).toHaveAttribute('aria-pressed', 'true');
-    await expect(useEvidence).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: '深度批改', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '作品证据', exact: true })).toHaveCount(0);
+    await expect(page.locator('.composer-modes, .composer-mode')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '快捷键说明' })).toHaveCount(0);
     await expect(page.locator('#chat-input-hint')).toHaveText('Enter 发送，Shift + Enter 换行');
-    // 两个模式开关 + 附件 + 发送，输入区不再有额外的快捷键按钮。
-    expect(await page.locator('.chat-composer').getByRole('button').count()).toBe(4);
+    // 输入区只剩附件与发送，不再有模式开关或快捷键按钮。
+    expect(await page.locator('.chat-composer').getByRole('button').count()).toBe(2);
 
     // 点击示例只填入输入框，不直接发送。
     await page.getByRole('button', { name: '对照标准分析这个段落' }).click();

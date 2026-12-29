@@ -20,7 +20,9 @@ export async function SiteHeader() {
             </>
           )}
         </Link>
-        {user ? <ProductNav session={<UserMenu email={user.email ?? '本地用户'} />} /> : <MarketingNav session={<Link className="marketing-login-link" href="/login">登录</Link>} />}
+        {user
+          ? <ProductNav session={<UserMenu email={user.email ?? '本地用户'} />} />
+          : <MarketingNav session={<Link className="marketing-login-link" href="/login">登录</Link>} />}
       </div>
     </header>
   );

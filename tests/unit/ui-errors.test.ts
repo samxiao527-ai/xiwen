@@ -40,12 +40,13 @@ describe('用户可见中文错误', () => {
     expect(message).toBe('任务暂时无法完成，请稍后重试；已保存的内容不受影响。');
   });
 
-  it('试点权限错误说明新报告受限并保留历史与免费答疑', () => {
+  it('试点权限错误说明新报告受限并保留历史报告与答疑，且不称答疑免费', () => {
     const cause = Object.assign(new Error('denied'), { status: 403, code: 'PILOT_REPORT_ACCESS_REQUIRED' });
     const message = toUserErrorMessage(cause, 'grading');
     expect(message).toContain('机构试点');
     expect(message).toContain('历史报告');
-    expect(message).toContain('免费答疑');
+    expect(message).toContain('历史报告与答疑仍可使用');
+    expect(message).not.toContain('免费');
     expect(message).not.toMatch(/99|699|购买|退款/);
   });
 });

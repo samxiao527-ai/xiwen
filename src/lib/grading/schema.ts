@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { expectedPaper1Responses, type AssessmentType, type Level } from '@/lib/domain';
 import type { Citation } from '@/lib/knowledge/types';
-import { materialRefSchema } from './materials';
+import { isImageMaterial, materialRefSchema, type MaterialRef } from './materials';
 
 const common = {
   course: z.literal('language_literature'),
@@ -10,12 +10,24 @@ const common = {
 };
 
 const paper1ResponseSchema = z.object({
-  sourceText: z.string().trim().min(10, '请提供被分析原文').max(30_000),
-  guidingQuestion: z.string().trim().min(3, '请提供引导题').max(2_000),
-  content: z.string().trim().min(20, '作文正文太短').max(30_000),
+  sourceText: z.string().trim().max(30_000),
+  guidingQuestion: z.string().trim().max(2_000),
+  content: z.string().trim().max(30_000),
   // 可选的原件引用：旧草稿、旧报告与对话交接没有这些字段。
   sourceFile: materialRefSchema.optional(),
   guidingFile: materialRefSchema.optional(),
+  contentFile: materialRefSchema.optional(),
+}).superRefine((value, context) => {
+  // 只有被分析原文图片可直接交给视觉模型；学生作文与引导题必须已有转写/输入文字。
+  if (!isImageMaterial(value.sourceFile) && value.sourceText.length < 10) {
+    context.addIssue({ code: 'custom', message: '请提供被分析原文', path: ['sourceText'] });
+  }
+  if (value.guidingQuestion.length < 3 && !isImageMaterial(value.sourceFile)) {
+    context.addIssue({ code: 'custom', message: '请提供引导题', path: ['guidingQuestion'] });
+  }
+  if (value.content.length < 20) {
+    context.addIssue({ code: 'custom', message: '作文正文太短', path: ['content'] });
+  }
 });
 
 export const gradingInputSchema = z.discriminatedUnion('assessmentType', [
@@ -32,14 +44,31 @@ export const gradingInputSchema = z.discriminatedUnion('assessmentType', [
   z.object({
     ...common,
     assessmentType: z.literal('paper2'),
-    question: z.string().trim().min(3, '请提供所答题目').max(2_000),
+    question: z.string().trim().max(2_000),
     works: z.tuple([z.string().trim().min(1), z.string().trim().min(1)]).refine(([first, second]) => first !== second, '两部作品必须不同'),
-    content: z.string().trim().min(20, '作文正文太短').max(30_000),
+    content: z.string().trim().max(30_000),
     questionFile: materialRefSchema.optional(),
+    contentFile: materialRefSchema.optional(),
+  }).superRefine((value, context) => {
+    if (value.question.length < 3) {
+      context.addIssue({ code: 'custom', message: '请提供所答题目', path: ['question'] });
+    }
+    if (value.content.length < 20) {
+      context.addIssue({ code: 'custom', message: '作文正文太短', path: ['content'] });
+    }
   }),
 ]);
 
 export type GradingInput = z.infer<typeof gradingInputSchema>;
+
+export type GradingImageRole = 'source' | 'guiding' | 'question' | 'essay';
+
+export interface GradingImageAttachment {
+  role: GradingImageRole;
+  responseIndex: number;
+  material: MaterialRef;
+  bytes: Uint8Array;
+}
 
 const evidenceSchema = z.object({
   paragraph: z.number().int().positive(),

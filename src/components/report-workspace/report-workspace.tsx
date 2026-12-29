@@ -62,6 +62,9 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
     ? gradingInput.responses[activeResponse] ?? null
     : null;
   const paper2QuestionFile = gradingInput?.assessmentType === 'paper2' ? gradingInput.questionFile : undefined;
+  const activeContentFile = gradingInput?.assessmentType === 'paper1'
+    ? activePaper1Response?.contentFile
+    : gradingInput?.contentFile;
   const selectedAnchor = selectedAnchorId
     ? [...model.evidence, ...model.suggestions].find((anchor) => anchor.id === selectedAnchorId) ?? null
     : null;
@@ -183,7 +186,6 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
   return (
     <div className="report-workspace" ref={rootRef} data-assessment={report.assessmentType} onClickCapture={captureLocateTrigger}>
       <div className="report-workspace__screen">
-        <Link className="report-back no-print" href="/reports/new"><ArrowLeft size={16} aria-hidden="true" />返回详细报告</Link>
         <header className="report-workspace__header">
           <div>
             <p className="eyebrow">{report.assessmentType === 'paper1' ? 'Paper 1 文本分析' : 'Paper 2 比较论文'} · {report.level} · 2021 版评分细则 · AI 非官方评估</p>
@@ -191,10 +193,7 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
           </div>
           <div className="report-workspace__actions report-actions">
             {sample ? (
-              <>
-                <Link className="button button-secondary" href="/chat">免费答疑</Link>
-                <Link className="button button-secondary" href="/reports/new">机构试点详细批改</Link>
-              </>
+              <Link className="button button-primary" href="/login">登录后继续使用</Link>
             ) : <Link className="button button-secondary" href={`/chat?report=${reportId}`}>针对此报告提问</Link>}
             <Button variant="secondary" onClick={() => window.print()}>导出 PDF</Button>
           </div>
@@ -258,6 +257,7 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
           <EssayPanel
             report={report}
             model={model}
+            material={activeContentFile}
             selectedAnchorId={selectedAnchorId}
             onAnchorActivate={(anchor) => activateAnchor(anchor, 'essay')}
           />

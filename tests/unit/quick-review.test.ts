@@ -57,14 +57,14 @@ describe('仅正文的快速学习反馈', () => {
       vi.stubEnv(key, undefined);
     }
 
-    expect(getGradingModelId()).toBe('deepseek-v4-pro');
-    expect(getAnalysisModelId()).toBe('deepseek-v4-pro');
+    expect(getGradingModelId()).toBe('deepseek-flash');
+    expect(getAnalysisModelId()).toBe('deepseek-flash');
     expect(getQaModelId()).toBe('deepseek-flash');
     expect(getChatIntentModelId()).toBe('deepseek-flash');
     expect(getVisionModelId()).toBe('deepseek-flash');
   });
 
-  it('正式评分和跨作文分析的实际模型调用仍使用 v4-pro', async () => {
+  it('正式评分和跨作文分析默认使用 Flash', async () => {
     for (const key of ['QUICK_REVIEW_MODEL', 'GRADING_MODEL', 'ANALYSIS_MODEL', 'QA_MODEL', 'INTENT_MODEL', 'VISION_MODEL']) {
       vi.stubEnv(key, undefined);
     }
@@ -76,9 +76,36 @@ describe('仅正文的快速学习反馈', () => {
     const selectedModelId = (index: number) => (
       generateTextMock.mock.calls[index][0] as { model: { modelId: string } }
     ).model.modelId;
-    expect(selectedModelId(0)).toBe('deepseek-v4-pro');
-    expect(selectedModelId(1)).toBe('deepseek-v4-pro');
+    expect(selectedModelId(0)).toBe('deepseek-flash');
+    expect(selectedModelId(1)).toBe('deepseek-flash');
     expect(generateTextMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('含图片的详细报告改用原生多模态模型并随消息附带图片原件', async () => {
+    vi.stubEnv('GRADING_MODEL', undefined);
+    vi.stubEnv('VISION_MODEL', undefined);
+    generateTextMock.mockResolvedValue({ output: { probe: true } });
+    const bytes = Uint8Array.from([137, 80, 78, 71]);
+    await generateGradingCandidate('评分提示', {
+      images: [{
+        role: 'source', responseIndex: 0, bytes,
+        material: { id: '11111111-1111-4111-8111-111111111111', name: '原文.png', mimeType: 'image/png', size: 4 },
+      }],
+    });
+    const options = generateTextMock.mock.calls[0][0] as {
+      model: { modelId: string };
+      messages: Array<{ role: string; content: Array<Record<string, unknown>> }>;
+      prompt?: string;
+      providerOptions?: { deepseek?: { thinking?: { type?: string } } };
+    };
+    expect(options.model.modelId).toBe('deepseek-flash');
+    expect(options.prompt).toBeUndefined();
+    const content = options.messages[0].content;
+    expect(content[0]).toMatchObject({ type: 'text', text: '评分提示' });
+    expect(content[1]).toMatchObject({ type: 'text' });
+    expect(String(content[1].text)).toContain('被分析原文图片');
+    expect(content[2]).toMatchObject({ type: 'file', mediaType: 'image/png', data: { type: 'data', data: bytes } });
+    expect(options.providerOptions?.deepseek?.thinking?.type).toBe('disabled');
   });
 
   it('只要求定性学习反馈、优先行动和作文证据，不生成官方分数', async () => {

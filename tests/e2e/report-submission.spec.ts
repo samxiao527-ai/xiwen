@@ -84,7 +84,7 @@ test('授权客户端 mocked API 请求不含个人扣次或购买参数', async
   }
 });
 
-test('未授权用户实际上传并保存草稿，免费答疑保留且 390px 无横向溢出', async ({ page }) => {
+test('未授权用户实际上传并保存草稿，学习答疑返回入口保留且 390px 无横向溢出', async ({ page }) => {
   const student = await createStudent();
   const uploadedText = '这份上传作文用于验证未授权用户仍能保存草稿，正文包含足够完整的分析内容。';
   try {
@@ -94,7 +94,8 @@ test('未授权用户实际上传并保存草稿，免费答疑保留且 390px �
 
     await expect(page.getByText(/机构试点功能，请联系机构管理员开通/)).toBeVisible();
     await expect(page.getByRole('button', { name: '生成详细报告', exact: true })).toBeDisabled();
-    await expect(page.getByRole('link', { name: '返回免费答疑' })).toHaveAttribute('href', '/chat');
+    await expect(page.getByRole('link', { name: '返回学习答疑' })).toHaveAttribute('href', '/chat');
+    await expect(page.locator('body')).not.toContainText('免费答疑');
 
     await page.locator('#source-0').fill('多年后，叙述者重返江边旧居，改道的河流与记忆彼此错位。');
     await page.locator('#question-0').fill('作者如何通过意象表现归乡经验？');
@@ -104,7 +105,7 @@ test('未授权用户实际上传并保存草稿，免费答疑保留且 390px �
       buffer: Buffer.from(uploadedText, 'utf8'),
     });
     await expect(page.locator('#content-0')).toHaveValue(uploadedText, { timeout: 15_000 });
-    await expect(page.getByText(/已读取 \d+ 个字符，并已填入文本框。/)).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /已读取 \d+ 个字符/ })).toBeVisible();
 
     const draftResponsePromise = page.waitForResponse((response) => (
       response.url().endsWith('/api/drafts') && response.request().method() === 'POST'
