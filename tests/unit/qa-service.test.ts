@@ -444,6 +444,42 @@ describe('显式结构化回答（摘要 + 要点 + 分节）', () => {
     expect(result).not.toHaveProperty('presentation');
   });
 
+  it('模型在兼容模式下把要点或内容块写成纯字符串时按无引用内容归一化', async () => {
+    const result = await answerQuestion({ userId: 'u1', question: '《骆驼祥子》讲了什么？' }, {
+      ...base,
+      generate: async () => ({
+        summary: '《骆驼祥子》写的是老舍笔下车夫祥子从要强到堕落的一生。',
+        keyPoints: ['祥子苦干三年买上新车，却被乱兵抢走。', { text: '虎妞难产死后，祥子卖车办丧事。', citationIds: [] }],
+        sections: [{
+          heading: '主要情节',
+          blocks: ['第一起：祥子苦干三年买上新车。', { text: '第二起：祥子卖骆驼后重新攒钱买车。', citationIds: [] }],
+        }],
+      }),
+    });
+    expect(result.kind).toBe('answer');
+    expect(result.presentation).toEqual({
+      summary: { text: '《骆驼祥子》写的是老舍笔下车夫祥子从要强到堕落的一生。', citations: [] },
+      keyPoints: [
+        { text: '祥子苦干三年买上新车，却被乱兵抢走。', citations: [] },
+        { text: '虎妞难产死后，祥子卖车办丧事。', citations: [] },
+      ],
+      sections: [{
+        heading: '主要情节',
+        blocks: [
+          { text: '第一起：祥子苦干三年买上新车。', citations: [] },
+          { text: '第二起：祥子卖骆驼后重新攒钱买车。', citations: [] },
+        ],
+      }],
+    });
+    expect(result.claims.map((claim) => claim.text)).toEqual([
+      '《骆驼祥子》写的是老舍笔下车夫祥子从要强到堕落的一生。',
+      '祥子苦干三年买上新车，却被乱兵抢走。',
+      '虎妞难产死后，祥子卖车办丧事。',
+      '第一起：祥子苦干三年买上新车。',
+      '第二起：祥子卖骆驼后重新攒钱买车。',
+    ]);
+  });
+
   it('免费输出护栏覆盖摘要、要点与分节的全部内容', async () => {
     const result = await answerQuestion({ userId: 'u1', question: '作者意图怎么分析？' }, {
       ...base,

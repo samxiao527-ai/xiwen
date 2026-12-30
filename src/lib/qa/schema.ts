@@ -30,14 +30,21 @@ export const qaStatementSchema = z.object({
   citationIds: z.array(z.string()).max(3).default([]),
 });
 
+// 模型走 JSON schema 兼容模式时偶尔会把要点/内容块写成纯字符串；
+// 生成输出契约同时接受字符串，服务层再按无引用的一条 statement 归一化。
+export const qaStatementModelSchema = z.union([
+  qaStatementSchema,
+  z.string().trim().min(1).max(1_500),
+]);
+
 export const qaStructuredSectionSchema = z.object({
   heading: z.string().trim().min(1).max(60),
-  blocks: z.array(qaStatementSchema).min(1).max(4),
+  blocks: z.array(qaStatementModelSchema).min(1).max(4),
 });
 
 export const qaStructuredCandidateSchema = z.object({
-  summary: qaStatementSchema,
-  keyPoints: z.array(qaStatementSchema).max(4).default([]),
+  summary: qaStatementModelSchema,
+  keyPoints: z.array(qaStatementModelSchema).max(4).default([]),
   sections: z.array(qaStructuredSectionSchema).min(1).max(5),
 });
 

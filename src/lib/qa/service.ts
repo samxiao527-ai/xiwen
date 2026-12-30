@@ -33,10 +33,13 @@ const defaults: QaDependencies = {
 function resolveStructuredAnswer(raw: unknown, allowed: KnowledgeChunk[]): { claims: QaResult['claims']; presentation: QaPresentation } | null {
   const parsed = qaStructuredCandidateSchema.safeParse(raw);
   if (!parsed.success) return null;
-  const resolve = (item: { text: string; citationIds: string[] }): QaPresentationBlock => ({
-    text: item.text,
-    citations: validateCitationIds(item.citationIds, allowed),
-  });
+  const resolve = (item: string | { text: string; citationIds: string[] }): QaPresentationBlock => {
+    const statement = typeof item === 'string' ? { text: item, citationIds: [] } : item;
+    return {
+      text: statement.text,
+      citations: validateCitationIds(statement.citationIds, allowed),
+    };
+  };
   const summary = resolve(parsed.data.summary);
   const keyPoints = parsed.data.keyPoints.map(resolve);
   const sections = parsed.data.sections.map((section) => ({

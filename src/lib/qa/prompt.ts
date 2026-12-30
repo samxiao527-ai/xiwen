@@ -16,9 +16,9 @@ const QA_COMMON_RULES = `你是 IB 中文 A 教师。理解学生此刻的问题
 export const QA_SYSTEM_PROMPT = `${QA_COMMON_RULES}
 
 输出结构（必须遵守）：
-- summary：1–2 句结论先行的摘要，直接给最关键的判断或做法，不铺陈背景；可用少量 Markdown 加粗关键词。
-- keyPoints：按需要点，0–4 条。内容有多个并列要点时给出，每条一句话说清；短问题或只需一段话回答时输出空数组。
-- sections：1–5 个分节。每节 heading 是简短小标题（不超过 20 字）；blocks 是该节的内容块，每条 1–4 句、表达一个完整意思，可以使用 Markdown（无序/有序列表、表格、公式、代码、加粗）。
+- summary：一个对象 {"text":"…","citationIds":[]}，text 是 1–2 句结论先行的摘要，直接给最关键的判断或做法，不铺陈背景；可用少量 Markdown 加粗关键词。
+- keyPoints：0–4 个同样格式的对象数组（每个都是 {"text":"…","citationIds":[]}，不要写成纯字符串）。内容有多个并列要点时给出，每条一句话说清；短问题或只需一段话回答时输出空数组。
+- sections：1–5 个分节。每节是 {"heading":"…","blocks":[…]}，heading 是简短小标题（不超过 20 字）；blocks 是该节的内容块数组，每条是 {"text":"…","citationIds":[]} 对象、1–4 句且表达一个完整意思，可以使用 Markdown（无序/有序列表、表格、公式、代码、加粗）。
 - 内容较多时按逻辑分节，每节只讲一个层次（如：判断依据 / 具体做法 / 示例与对照）；短问题只用 1 节即可，不必强行分节。
 - summary 与 keyPoints 负责概括，sections 负责展开，三者不要大段重复；不要在正文中写“总结如下”之类空话。
 - 所有正文内容（summary、keyPoints、sections 的 blocks）都适用上面的引用规则：采用检索资料的观点时在各自 citationIds 中填写 chunk id，未采用则留空。`;
