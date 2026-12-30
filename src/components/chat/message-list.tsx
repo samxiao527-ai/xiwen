@@ -6,8 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { Citation } from '@/lib/knowledge/types';
 import type { GradingInput } from '@/lib/grading/schema';
 import { writeReportHandoff } from '@/lib/report-handoff';
-import { citationLabel } from '@/lib/knowledge/citations';
-import { CitationDrawer } from '@/components/citation-drawer';
 
 import type { ParagraphFeedback as ParagraphFeedbackData } from '@/lib/qa/schema';
 import { ParagraphFeedback } from '@/components/paragraph-feedback';
@@ -17,12 +15,11 @@ import { MemoryManager, type MemoryItemData } from './memory-manager';
 import { TaskStatus, type TaskStatusData } from './task-status';
 import type { ChatPendingStage } from './pending-stages';
 import { AssistantMarkdown } from './assistant-markdown';
-import { AssistantStructuredReply } from './assistant-structured-reply';
 import { AssistantThinking } from './thinking-process';
 import { useMessageEntry } from '@/hooks/use-message-entry';
 import { useAnswerReveal } from '@/hooks/use-answer-reveal';
 import { normalizeReplyTrace, type ReplyTrace } from '@/lib/chat/reply-trace';
-import { normalizeQaPresentation } from '@/lib/qa/presentation';
+import { normalizeQaPresentation, qaPresentationMarkdown } from '@/lib/qa/presentation';
 
 export interface ChatMessageAttachment {
   filename: string;
@@ -135,8 +132,6 @@ export function MessageList({
   const shouldAutoScrollRef = useRef(true);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
-  const citationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastSeenCountRef = useRef(0);
   const prevMessageCountRef = useRef(messages.length);
 
@@ -201,17 +196,6 @@ export function MessageList({
   }, []);
 
 
-
-  function openCitation(citation: Citation, trigger: HTMLButtonElement) {
-    citationTriggerRef.current = trigger;
-    setSelectedCitation(citation);
-  }
-
-  function closeCitation() {
-    setSelectedCitation(null);
-    citationTriggerRef.current?.focus({ preventScroll: true });
-  }
-
   function scrollToBottom() {
     const el = scrollRef.current;
     if (!el) return;
@@ -241,7 +225,6 @@ export function MessageList({
               message={message}
               animateEntry={Boolean(message.shouldAnimate)}
               onSendText={onSendText}
-              onCitation={openCitation}
             />
           ))}
         {pending ? (
@@ -266,7 +249,6 @@ export function MessageList({
           {unreadCount > 0 ? <span className="scroll-to-bottom-badge" aria-hidden="true">{unreadCount}</span> : null}
         </button>
       ) : null}
-      <CitationDrawer citation={selectedCitation} onClose={closeCitation} />
     </div>
   );
 }
@@ -276,13 +258,11 @@ function MessageItem({
   message,
   animateEntry,
   onSendText,
-  onCitation,
 }: {
   currentUserId: string;
   message: ChatMessage;
   animateEntry: boolean;
   onSendText: (text: string) => void;
-  onCitation: (citation: Citation, trigger: HTMLButtonElement) => void;
 }) {
   const { ref, entered } = useMessageEntry(animateEntry);
   const trace = message.role === 'assistant'
@@ -291,6 +271,7 @@ function MessageItem({
   const presentation = message.role === 'assistant'
     ? normalizeQaPresentation(message.structured?.qa?.presentation)
     : undefined;
+  const replyContent = presentation ? qaPresentationMarkdown(presentation) : message.content;
 
   const structuredContent = message.role === 'assistant' ? (
     <>
@@ -300,9 +281,7 @@ function MessageItem({
         </ul>
       ) : null}
       {trace ? <AssistantThinking steps={trace.steps} durationMs={trace.durationMs} /> : null}
-      {presentation
-        ? <AssistantStructuredReply presentation={presentation} animate={animateEntry} />
-        : <AssistantContent content={message.content} animate={animateEntry} />}
+      <AssistantContent content={replyContent} animate={animateEntry} />
       {message.structured?.reportHandoff ? (
         <p className="report-link-card"><Link className="button button-primary" href="/reports/new" onClick={() => {
         if (message.structured?.reportDraft) {
@@ -364,20 +343,6 @@ function MessageItem({
         </div>
       ) : null}
       {message.paragraphFeedback ? <ParagraphFeedback feedback={message.paragraphFeedback} /> : null}
-      {message.citations.length ? (
-        <div className="citation-links message-citations">
-          {message.citations.map((citation, citationIndex) => (
-            <button
-              type="button"
-              key={`${citation.chunkId}-${citationIndex}`}
-              aria-label={citationLabel(citation).replace('出处', `出处 ${citationIndex + 1}`)}
-              onClick={(event) => onCitation(citation, event.currentTarget)}
-            >
-              出处 {citationIndex + 1}
-            </button>
-          ))}
-        </div>
-      ) : null}
       <div className="assistant-meta">
         {message.createdAt ? <time dateTime={message.createdAt}>{formatAssistantDate(message.createdAt)}</time> : null}
         <span>IB 中文 A</span>

@@ -17,9 +17,6 @@ export interface QaPresentation {
   sections: QaPresentationSection[];
 }
 
-/** 超过约 400 字且不止一节时，默认只展开第一节，其余分节折叠可展开。 */
-export const QA_COLLAPSE_CHAR_THRESHOLD = 400;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -65,19 +62,21 @@ export function normalizeQaPresentation(value: unknown): QaPresentation | undefi
   return { summary, keyPoints, sections };
 }
 
-/** 展示顺序：结论 → 要点 → 各分节内容块。 */
-export function qaPresentationTexts(presentation: QaPresentation): string[] {
-  return [
-    presentation.summary.text,
-    ...presentation.keyPoints.map((point) => point.text),
-    ...presentation.sections.flatMap((section) => section.blocks.map((block) => block.text)),
-  ];
-}
-
-export function qaPresentationCharCount(presentation: QaPresentation): number {
-  return qaPresentationTexts(presentation).reduce((total, text) => total + Array.from(text).length, 0);
-}
-
-export function shouldCollapseQaPresentation(presentation: QaPresentation): boolean {
-  return presentation.sections.length > 1 && qaPresentationCharCount(presentation) > QA_COLLAPSE_CHAR_THRESHOLD;
+/** 把结构化回答摊平成普通 Markdown：摘要当首段、要点用无序列表、分节用三级标题加段落。 */
+export function qaPresentationMarkdown(presentation: QaPresentation): string {
+  const parts: string[] = [];
+  const summary = presentation.summary.text.trim();
+  if (summary) parts.push(summary);
+  const keyPoints = presentation.keyPoints.map((point) => point.text.trim()).filter(Boolean);
+  if (keyPoints.length > 0) {
+    parts.push(keyPoints.map((point) => `- ${point}`).join('\n'));
+  }
+  for (const section of presentation.sections) {
+    const heading = section.heading.trim();
+    const blocks = section.blocks.map((block) => block.text.trim()).filter(Boolean);
+    if (!heading && blocks.length === 0) continue;
+    if (heading) parts.push(`### ${heading}`);
+    if (blocks.length > 0) parts.push(blocks.join('\n\n'));
+  }
+  return parts.join('\n\n');
 }

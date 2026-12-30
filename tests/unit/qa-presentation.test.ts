@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MessageList, type ChatMessage } from '@/components/chat/message-list';
 import {
   normalizeQaPresentation,
-  QA_COLLAPSE_CHAR_THRESHOLD,
-  qaPresentationCharCount,
-  shouldCollapseQaPresentation,
+  qaPresentationMarkdown,
   type QaPresentation,
 } from '@/lib/qa/presentation';
 
@@ -29,7 +27,7 @@ const longPresentation: QaPresentation = {
   sections: [
     {
       heading: '判断依据',
-      blocks: [block(`作者通过反复出现的意象，把读者的注意力一步步引向主题。${'这是一段用于验证长回答折叠规则的展开内容。'.repeat(20)}`)],
+      blocks: [block(`作者通过反复出现的意象，把读者的注意力一步步引向主题。${'这是一段用于验证长回答展开规则的内容。'.repeat(20)}`)],
     },
     {
       heading: '具体做法',
@@ -46,7 +44,7 @@ function renderMessage(message: ChatMessage) {
   }));
 }
 
-describe('结构化层级 normalize 与折叠规则', () => {
+describe('结构化层级 normalize 与 Markdown 摊平', () => {
   it('校验并规范化 summary / keyPoints / sections', () => {
     const normalized = normalizeQaPresentation({
       summary: { text: '结论。', citations: [] },
@@ -68,45 +66,52 @@ describe('结构化层级 normalize 与折叠规则', () => {
     expect(normalizeQaPresentation({ summary: { text: '结论' }, keyPoints: '要点', sections: [{ heading: '节', blocks: [{ text: '正文' }] }] })).toBeUndefined();
   });
 
-  it('不超过 400 字或只有一节时全部展开；超过阈值且多节时自动折叠后续分节', () => {
-    expect(qaPresentationCharCount(shortPresentation)).toBeLessThanOrEqual(QA_COLLAPSE_CHAR_THRESHOLD);
-    expect(shouldCollapseQaPresentation(shortPresentation)).toBe(false);
-    expect(qaPresentationCharCount(longPresentation)).toBeGreaterThan(QA_COLLAPSE_CHAR_THRESHOLD);
-    expect(shouldCollapseQaPresentation(longPresentation)).toBe(true);
-    expect(shouldCollapseQaPresentation({
-      summary: block('长'.repeat(500)),
-      keyPoints: [],
-      sections: [{ heading: '只有一节', blocks: [block('内容')] }],
-    })).toBe(false);
+  it('摊平成普通 Markdown：摘要首段、要点无序列表、分节三级标题加段落', () => {
+    const markdown = qaPresentationMarkdown(shortPresentation);
+    expect(markdown.startsWith('先把作者的选择和读者感受连起来，再回到具体词句。')).toBe(true);
+    expect(markdown).toContain('- 点明手法或结构选择。\n- 解释这个选择怎样引导读者。');
+    expect(markdown).toContain('### 可直接套用的段落骨架');
+    expect(markdown).toContain('### 一个例子');
+    expect(markdown).not.toContain('结论');
   });
 });
 
-describe('结构化回复渲染', () => {
-  it('短回答渲染结论卡、要点列表和全部分节，默认全部展开', () => {
+describe('答疑回复渲染：普通 Markdown + 打字机，无结论框、无折叠、无出处', () => {
+  it('短回答渲染普通段落、列表和小标题，不出现渐变结论框与折叠按钮', () => {
     const html = renderMessage({
       id: 's1',
       role: 'assistant',
       content: '旧版拼接文本不应优先展示',
-      citations: [],
+      citations: [{
+        chunkId: 'k1', sourceId: 's1', title: '官方指南', pageStart: 60, pageEnd: 61,
+        excerpt: '重点和组织', kind: 'official_guide',
+      }],
       structured: { qa: { presentation: shortPresentation } },
     });
 
-    expect(html).toContain('assistant-structured');
-    expect(html).toContain('answer-brief');
-    expect(html).toContain('结论');
-    expect(html).toContain(shortPresentation.summary.text);
-    expect(html).toContain('answer-keypoints');
-    expect(html).toContain('点明手法或结构选择。');
-    expect(html).toContain('可直接套用的段落骨架');
-    expect(html).toContain('一个例子');
-    expect(html.match(/aria-expanded="true"/g)).toHaveLength(2);
-    expect(html).not.toContain('aria-expanded="false"');
-    expect(html).not.toContain('answer-section__panel" hidden=""');
+    expect(html).toContain('assistant-markdown');
+    expect(html).not.toContain('assistant-structured');
+    expect(html).not.toContain('answer-brief');
+    expect(html).not.toContain('answer-keypoints');
+    expect(html).not.toContain('answer-section');
+    expect(html).not.toContain('aria-expanded');
+    expect(html).not.toContain('>结论<');
     expect(html).not.toContain('旧版拼接文本不应优先展示');
+    expect(html).toContain(shortPresentation.summary.text);
+    expect(html).toContain('<ul>');
+    expect(html).toContain('<li>点明手法或结构选择。</li>');
+    expect(html).toContain('<h3>可直接套用的段落骨架</h3>');
+    expect(html).toContain('<h3>一个例子</h3>');
+    expect(html).toContain('点明手法，引用原文，再解释效果与意图。');
+    expect(html).toContain('作者反复写“冷”，让读者感到人物与城市的疏离。');
+    expect(html).not.toContain('message-citations');
+    expect(html).not.toContain('citation-links');
+    expect(html).not.toContain('出处 1');
+    expect(html).not.toContain('citation-dialog');
     expect(html).not.toContain('stream-cursor');
   });
 
-  it('长回答默认只展开第一节，其余分节折叠但仍保留标题可展开回看', () => {
+  it('长回答全部分节直接展开，没有折叠隐藏面板', () => {
     const html = renderMessage({
       id: 's2',
       role: 'assistant',
@@ -115,13 +120,14 @@ describe('结构化回复渲染', () => {
       structured: { qa: { presentation: longPresentation } },
     });
 
-    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(1);
     expect(html).toContain('判断依据');
     expect(html).toContain('具体做法');
-    expect(html).toContain('answer-section__panel" hidden=""');
-    // 折叠分节的内容仍在 DOM 中，展开后无需重新请求。
     expect(html).toContain('先引用原文的关键词');
+    expect(html).not.toContain('answer-section__panel');
+    expect(html).not.toContain('aria-expanded');
+    expect(html).not.toContain('answer-section');
+    expect(html).not.toContain('answer-brief');
+    expect(html).not.toContain('>结论<');
   });
 
   it('presentation 格式异常时退回原 Markdown 正文，不丢回答', () => {
@@ -147,5 +153,21 @@ describe('结构化回复渲染', () => {
     });
     expect(html).not.toContain('is-revealing');
     expect(html).not.toContain('stream-cursor');
+  });
+
+  it('新到达的回复走原打字机路径：SSR 初始为完整 Markdown，动画在浏览器 effect 中开始', () => {
+    const html = renderMessage({
+      id: 's5',
+      role: 'assistant',
+      content: '旧版拼接文本',
+      citations: [],
+      shouldAnimate: true,
+      structured: { qa: { presentation: shortPresentation } },
+    });
+    expect(html).toContain('assistant-markdown');
+    expect(html).toContain(shortPresentation.summary.text);
+    expect(html).not.toContain('is-revealing');
+    expect(html).not.toContain('answer-brief');
+    expect(html).not.toContain('aria-expanded');
   });
 });

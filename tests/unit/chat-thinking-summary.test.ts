@@ -12,7 +12,7 @@ function renderMessage(message: ChatMessage) {
 }
 
 describe('答疑结果与资料呈现', () => {
-  it('实时回答不展示思考摘要，保留完整答案与按需出处入口', () => {
+  it('实时回答不展示思考摘要，保留完整答案，不展示出处入口', () => {
     const legacyMessage = {
       id: 'a1', role: 'assistant', content: '先明确中心论点，再组织段落证据。',
       thinking: ['先确定论证重点', '再安排原文证据与修改顺序'],
@@ -30,9 +30,11 @@ describe('答疑结果与资料呈现', () => {
     expect(html).toContain('先明确中心论点，再组织段落证据。');
     expect(html).not.toContain('stream-cursor');
     expect(html).not.toContain('reference-chip');
-    expect(html).toContain('aria-label="出处 1：《官方指南》第 60–61 页"');
-    expect(html).toContain('>出处 1</button>');
-    expect(html.match(/class="citation-dialog"/g)).toHaveLength(1);
+    expect(html).not.toContain('aria-label="出处 1：《官方指南》第 60–61 页"');
+    expect(html).not.toContain('>出处 1</button>');
+    expect(html).not.toContain('message-citations');
+    expect(html).not.toContain('citation-dialog');
+    expect(html).not.toContain('class="citation-links');
   });
 
   it('历史结构化内容中的旧思考摘要被忽略', () => {
