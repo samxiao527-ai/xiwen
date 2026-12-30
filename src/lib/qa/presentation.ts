@@ -67,7 +67,9 @@ export function qaPresentationMarkdown(presentation: QaPresentation): string {
   const parts: string[] = [];
   const summary = presentation.summary.text.trim();
   if (summary) parts.push(summary);
-  const keyPoints = presentation.keyPoints.map((point) => point.text.trim()).filter(Boolean);
+  const keyPoints = presentation.keyPoints
+    .map((point) => point.text.trim().replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\s*\n+\s*/g, ' '))
+    .filter(Boolean);
   if (keyPoints.length > 0) {
     parts.push(keyPoints.map((point) => `- ${point}`).join('\n'));
   }

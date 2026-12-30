@@ -288,8 +288,8 @@
 }
 
 .assistant-markdown h3 {
-  font-size: 19px;
-  font-weight: 600;
+  font-size: 17.5px;
+  font-weight: 650;
   line-height: 1.5;
 }
 
@@ -336,7 +336,7 @@
 .assistant-markdown ul,
 .assistant-markdown ol {
   display: grid;
-  gap: 8px;
+  gap: 7px;
   padding-inline-start: 1.55em;
 }
 
@@ -359,6 +359,7 @@
 .assistant-markdown li {
   margin: 0;
   padding-inline-start: 3px;
+  line-height: 1.7;
 }
 
 .assistant-markdown li::marker {

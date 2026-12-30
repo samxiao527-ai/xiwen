@@ -358,6 +358,13 @@ describe('答疑输出契约', () => {
     expect(QA_SYSTEM_PROMPT).toContain('summary');
     expect(QA_SYSTEM_PROMPT).toContain('keyPoints');
     expect(QA_SYSTEM_PROMPT).toContain('sections');
+    expect(QA_SYSTEM_PROMPT).toContain('第 1 步');
+    expect(QA_SYSTEM_PROMPT).toContain('**关键词：**');
+    expect(QA_SYSTEM_PROMPT).toContain('有序列表');
+    expect(QA_SYSTEM_PROMPT).toContain('无序列表');
+    expect(QA_SYSTEM_PROMPT).toContain('不要输出 #');
+    expect(questionPrompt).toContain('**关键词**');
+    expect(followupPrompt).toContain('分步小标题');
     expect(QA_REFLECTION_SYSTEM_PROMPT).toContain('本任务只输出 claims');
     expect(reflectionPrompt).toContain('请输出恰好两条 claims');
   });

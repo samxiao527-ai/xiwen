@@ -74,6 +74,27 @@ describe('结构化层级 normalize 与 Markdown 摊平', () => {
     expect(markdown).toContain('### 一个例子');
     expect(markdown).not.toContain('结论');
   });
+
+  it('保留 blocks 内的 Markdown 加粗、无序/有序列表，并去掉 keyPoints 自带的前缀', () => {
+    const structured: QaPresentation = {
+      summary: block('分析广告要抓住**目的、受众、语境**三个前提。'),
+      keyPoints: [block('- **目的：** 先判断广告想改变什么。'), block('1. **受众：** 明确说给谁听。')],
+      sections: [{
+        heading: '第 1 步：拆三层',
+        blocks: [
+          block('- **信息层：** 它说了什么？\n- **结构层：** 它怎么说的？'),
+          block('1. **问题—解决：** 先痛点再方案。\n2. **对比：** 用前/用后。'),
+        ],
+      }],
+    };
+    const markdown = qaPresentationMarkdown(structured);
+    expect(markdown).toContain('### 第 1 步：拆三层');
+    expect(markdown).toContain('- **目的：** 先判断广告想改变什么。');
+    expect(markdown).toContain('- **受众：** 明确说给谁听。');
+    expect(markdown).not.toContain('- - ');
+    expect(markdown).toContain('- **信息层：** 它说了什么？\n- **结构层：** 它怎么说的？');
+    expect(markdown).toContain('1. **问题—解决：** 先痛点再方案。\n2. **对比：** 用前/用后。');
+  });
 });
 
 describe('答疑回复渲染：普通 Markdown + 打字机，无结论框、无折叠、无出处', () => {
@@ -141,6 +162,32 @@ describe('答疑回复渲染：普通 Markdown + 打字机，无结论框、无�
     expect(html).not.toContain('assistant-structured');
     expect(html).toContain('assistant-markdown');
     expect(html).toContain('这是旧格式的完整回答。');
+  });
+
+  it('分节内容里的加粗关键词、有序/无序列表按 Markdown 渲染', () => {
+    const structured: QaPresentation = {
+      summary: block('先判断广告想改变什么。'),
+      keyPoints: [block('**目的：** 促销还是改变观念。')],
+      sections: [{
+        heading: '第 1 步：拆三层',
+        blocks: [
+          block('- **信息层：** 它说了什么？\n- **结构层：** 它怎么说的？'),
+          block('1. **问题—解决：** 先痛点再方案。\n2. **对比：** 用前/用后。'),
+        ],
+      }],
+    };
+    const html = renderMessage({
+      id: 's6', role: 'assistant', content: '旧文本', citations: [],
+      structured: { qa: { presentation: structured } },
+    });
+    expect(html).toContain('<h3>第 1 步：拆三层</h3>');
+    expect(html).toContain('<strong>信息层：</strong>');
+    expect(html).toContain('<strong>结构层：</strong>');
+    expect(html).toContain('<ol>');
+    expect(html).toContain('<strong>问题—解决：</strong>');
+    expect(html).toContain('<li><strong>目的：</strong> 促销还是改变观念。</li>');
+    expect(html).not.toContain('answer-brief');
+    expect(html).not.toContain('aria-expanded');
   });
 
   it('历史结构化消息直接完整呈现，不重播渐显或输出光标', () => {
