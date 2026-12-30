@@ -363,7 +363,7 @@
 }
 
 .assistant-markdown li::marker {
-  color: var(--color-brand);
+  color: var(--color-text);
   font-weight: 600;
 }
 
