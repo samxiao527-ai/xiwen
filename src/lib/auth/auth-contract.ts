@@ -33,19 +33,20 @@ export function safeNext(value: unknown): string {
 }
 
 const emailSchema = z.string().trim().toLowerCase().max(254).email();
-const passwordSchema = z.string().min(10).max(72);
+const registrationPasswordSchema = z.string().min(10).max(72);
+const loginPasswordSchema = z.string().min(8).max(72);
 const nextSchema = z.string().max(2048).optional();
 const baseSchema = z.object({ email: emailSchema, next: nextSchema }).strict();
 const trainingConsentSchema = z.literal(CURRENT_TRAINING_TERMS_VERSION);
 const schemas = {
   // 登录：已同意当前版本数据训练条款的老用户可不带 trainingConsent；未同意的用户必须携带，由登录路由校验。
-  login: baseSchema.extend({ password: passwordSchema, trainingConsent: trainingConsentSchema.optional() }),
+  login: baseSchema.extend({ password: loginPasswordSchema, trainingConsent: trainingConsentSchema.optional() }),
   // 注册：一次勾选同时覆盖服务条款、隐私政策与数据训练条款，两份同意版本都必须携带。
-  register: baseSchema.extend({ password: passwordSchema, consent: z.literal(CURRENT_TERMS_VERSION), trainingConsent: trainingConsentSchema }),
+  register: baseSchema.extend({ password: registrationPasswordSchema, consent: z.literal(CURRENT_TERMS_VERSION), trainingConsent: trainingConsentSchema }),
   resend: baseSchema.extend({ consent: z.literal(CURRENT_TERMS_VERSION).optional(), trainingConsent: trainingConsentSchema.optional() }),
   recovery: baseSchema,
   // 重设密码会沿用 recovery 会话直接进入产品，同样要求未同意数据训练条款的用户先勾选。
-  password: z.object({ password: passwordSchema, next: nextSchema, trainingConsent: trainingConsentSchema.optional() }).strict(),
+  password: z.object({ password: registrationPasswordSchema, next: nextSchema, trainingConsent: trainingConsentSchema.optional() }).strict(),
 } as const;
 
 export async function parseAuthInput(kind: AuthInputKind, request: Request): Promise<AuthInput> {

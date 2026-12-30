@@ -1,5 +1,6 @@
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthPanel } from '@/components/auth-panel';
 import { EssayComposer } from '@/components/essay-composer';
@@ -91,6 +92,12 @@ describe('机构试点、注册与关键前端体验', () => {
     expect(login).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>登录/);
     expect(login).not.toContain('登录后保存你的学习轨迹');
     expect(login).not.toContain('auth-lede');
+  });
+
+  it('登录表单允许 8 位密码，注册仍要求 10 位', () => {
+    const source = readFileSync(new URL('../../src/components/auth-panel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("const minimumPasswordLength = view === 'register' ? 10 : 8;");
+    expect(source).toContain('密码至少需要 ${minimumPasswordLength} 位字符。');
   });
 
   it('注册成功指引包含邮件、垃圾邮件、验证链接与安全回跳', async () => {

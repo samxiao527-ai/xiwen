@@ -159,8 +159,9 @@ export function AuthPanel({ email, authMessage, next, configured = true, initial
         passwordRef.current?.focus();
         return;
       }
-      if (password.length < 10) {
-        setPasswordError('密码至少需要 10 位字符。');
+      const minimumPasswordLength = view === 'register' ? 10 : 8;
+      if (password.length < minimumPasswordLength) {
+        setPasswordError(`密码至少需要 ${minimumPasswordLength} 位字符。`);
         passwordRef.current?.focus();
         return;
       }

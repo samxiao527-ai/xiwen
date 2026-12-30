@@ -131,6 +131,27 @@ describe('邮箱密码认证 API', () => {
     expect(mocks.signInWithPassword).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD });
   });
 
+  it('登录允许 8 位密码，注册仍要求至少 10 位', async () => {
+    const shortPassword = 'lily1234';
+    const response = await login(request('/api/auth/login', { email: 'lily@xwen.com', password: shortPassword }));
+    expect(response.status).toBe(200);
+    expect(mocks.signInWithPassword).toHaveBeenCalledWith({ email: 'lily@xwen.com', password: shortPassword });
+
+    const registration = await register(request('/api/auth/register', {
+      email: EMAIL, password: shortPassword, consent: CURRENT_TERMS_VERSION, trainingConsent: CURRENT_TRAINING_TERMS_VERSION,
+    }));
+    expect(registration.status).toBe(400);
+    await expect(registration.json()).resolves.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(mocks.signUp).not.toHaveBeenCalled();
+  });
+
+  it('登录仍拒绝不足 8 位的密码', async () => {
+    const response = await login(request('/api/auth/login', { email: 'lily@xwen.com', password: 'lily123' }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(mocks.signInWithPassword).not.toHaveBeenCalled();
+  });
+
   it('未同意当前数据训练条款且未勾选：拒绝登录并撤销刚建立的会话', async () => {
     mocks.getTrainingConsentStatus.mockResolvedValue({ currentVersion: CURRENT_TRAINING_TERMS_VERSION, consent: null, upToDate: false });
     const response = await login(request('/api/auth/login', { email: EMAIL, password: PASSWORD, next: '/reports/123' }));
