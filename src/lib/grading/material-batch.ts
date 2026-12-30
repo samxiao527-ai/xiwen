@@ -13,6 +13,7 @@ export function aggregateMaterialUploads(
   if (!first) throw new Error('没有可用的识别结果');
 
   const text = joinRecognizedTexts(results.map((result) => result.text));
+  const materials = results.map((result) => result.material);
   const extractedQuestions = results
     .filter((result) => result.guidingQuestionStatus === 'extracted' && result.guidingQuestion)
     .map((result) => result.guidingQuestion!.trim())
@@ -23,6 +24,7 @@ export function aggregateMaterialUploads(
     const guidingQuestion = extractedQuestions.length > 0 ? extractedQuestions.join('\n') : null;
     return {
       material: first.material,
+      ...(materials.length > 1 ? { materials } : {}),
       text,
       guidingQuestion,
       guidingQuestionStatus: guidingQuestion ? 'extracted' : unavailable ? 'unavailable' : 'not_found',
@@ -32,6 +34,7 @@ export function aggregateMaterialUploads(
   const guidingQuestion = extractedQuestions[0] ?? null;
   return {
     material: first.material,
+    ...(materials.length > 1 ? { materials } : {}),
     text,
     guidingQuestion,
     guidingQuestionStatus: guidingQuestion ? 'extracted' : unavailable ? 'unavailable' : 'not_found',

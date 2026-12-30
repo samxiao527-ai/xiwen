@@ -179,60 +179,6 @@
   opacity: .55;
 }
 
-.user-menu-group--data {
-  padding-block: 4px;
-  border-block-end: 1px solid var(--color-border);
-}
-
-.user-menu-data-plan {
-  justify-content: flex-start;
-}
-
-.user-menu-data-state {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--color-text-muted);
-  font-family: var(--lx-font);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.user-menu-data-plan[aria-checked="true"] .user-menu-data-state {
-  color: var(--lx-brand);
-}
-
-.user-menu-switch {
-  position: relative;
-  flex: none;
-  inline-size: 36px;
-  block-size: 20px;
-  border-radius: 999px;
-  background: var(--ui-color-border-default);
-  transition: background-color 160ms ease-out;
-}
-
-.user-menu-switch-knob {
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
-  inline-size: 16px;
-  block-size: 16px;
-  border-radius: 50%;
-  background: var(--lx-paper);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 22%);
-  transition: transform 160ms ease-out;
-}
-
-.user-menu-data-plan[aria-checked="true"] .user-menu-switch {
-  background: var(--lx-brand);
-}
-
-.user-menu-data-plan[aria-checked="true"] .user-menu-switch-knob {
-  transform: translateX(16px);
-}
-
 .user-menu-status {
   margin: 0;
   padding: 8px 12px 4px;
@@ -241,10 +187,6 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 1.6;
-}
-
-.user-menu-group--data .user-menu-status {
-  padding: 4px 10px;
 }
 
 /* 危险操作与二次确认 */

@@ -10,6 +10,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isImageMaterial, type MaterialRef } from './materials';
 import { buildGradingPrompt } from './prompt';
 import { verifyEssayEvidence, locateEssayEvidence, type EssayEvidence } from './evidence';
+import { sourceFilesOf } from './source-pages';
 import {
   parseAiGrading,
   parseGradingInput,
@@ -48,13 +49,32 @@ const defaultDependencies: GradingDependencies & { loadImage: GradingImageLoader
 };
 
 /** 只有 Paper 1 的「被分析原文」图片直接交给视觉模型；学生作文必须先 OCR 成文字再批改。 */
-export function collectGradingImages(input: GradingInput): Array<{ role: GradingImageRole; responseIndex: number; material: MaterialRef }> {
-  const refs: Array<{ role: GradingImageRole; responseIndex: number; material: MaterialRef }> = [];
+export function collectGradingImages(input: GradingInput): Array<{
+  role: GradingImageRole;
+  responseIndex: number;
+  material: MaterialRef;
+  sourcePage?: number;
+  sourcePageCount?: number;
+}> {
+  const refs: Array<{
+    role: GradingImageRole;
+    responseIndex: number;
+    material: MaterialRef;
+    sourcePage?: number;
+    sourcePageCount?: number;
+  }> = [];
   if (input.assessmentType !== 'paper1') return refs;
   input.responses.forEach((response, responseIndex) => {
-    if (response.sourceFile && isImageMaterial(response.sourceFile)) {
-      refs.push({ role: 'source', responseIndex, material: response.sourceFile });
-    }
+    const sourceFiles = sourceFilesOf(response);
+    sourceFiles.forEach((material, fileIndex) => {
+      if (!isImageMaterial(material)) return;
+      refs.push({
+        role: 'source',
+        responseIndex,
+        material,
+        ...(sourceFiles.length > 1 ? { sourcePage: fileIndex + 1, sourcePageCount: sourceFiles.length } : {}),
+      });
+    });
   });
   return refs;
 }
@@ -135,6 +155,16 @@ export async function buildGradingReport(
           );
         }
       }
+      for (const annotation of response.annotations ?? []) {
+        const essayEvidence = verifyOrLocateEvidence(content, { paragraph: annotation.paragraph, excerpt: annotation.excerpt });
+        if (essayEvidence) {
+          annotation.paragraph = essayEvidence.paragraph;
+        } else {
+          lastEvidenceError = new Error(
+            `逐句批注证据核验失败：应答 ${response.responseIndex + 1} 的批注「${annotation.title.slice(0, 40)}」引用「${annotation.excerpt.slice(0, 80)}」未逐字命中第 ${annotation.paragraph} 段`,
+          );
+        }
+      }
     }
     if (input.assessmentType === 'paper1') {
       for (const suggestion of candidate.suggestions) {
@@ -162,8 +192,8 @@ export async function buildGradingReport(
     if (!lastEvidenceError) break;
     // 重试必须带校验反馈：同一 prompt + temperature 0 只会得到同样的失败结果。
     const retryRequirements = input.assessmentType === 'paper1'
-      ? '所有 sourceEvidence.excerpt 与 essayEvidence.excerpt 必须分别逐字摘自该应答的 sourceText 与 content 所标注段落'
-      : '所有 essayEvidence.excerpt 必须逐字摘自所标注段落的原文';
+      ? '所有 sourceEvidence.excerpt、essayEvidence.excerpt 与 annotations[].excerpt 必须分别逐字摘自该应答的 sourceText 与 content 所标注段落'
+      : '所有 essayEvidence.excerpt 与 annotations[].excerpt 必须逐字摘自所标注段落的原文';
     attemptPrompt = `${basePrompt}\n\n【上次输出未通过作文证据核验】${lastEvidenceError.message}。请重新输出完整结果：${retryRequirements}，不得改写、增删字或调整标点；标注段落号前先数清材料与作文的段落顺序。`;
   }
   if (lastEvidenceError) throw lastEvidenceError;
@@ -179,6 +209,7 @@ export async function buildGradingReport(
         maxScore: rubric.maxScore,
         reason: criterion.reason,
         strengths: criterion.strengths,
+        ...(criterion.improvement ? { improvement: criterion.improvement } : {}),
         sourceEvidence: criterion.sourceEvidence,
         essayEvidence: criterion.essayEvidence,
         citations: validateCitationIds(criterion.citationIds, rubricChunks, {
@@ -192,6 +223,7 @@ export async function buildGradingReport(
       score: criteria.reduce((sum, criterion) => sum + criterion.score, 0),
       maxScore: rubrics.reduce((sum, rubric) => sum + rubric.maxScore, 0),
       criteria,
+      ...(response.annotations?.length ? { annotations: response.annotations } : {}),
     };
   });
 
@@ -203,6 +235,7 @@ export async function buildGradingReport(
     maxScore: reportMaxScore(input.assessmentType, input.level),
     responses,
     suggestions: candidate.suggestions,
+    ...(candidate.overallEvaluation ? { overallEvaluation: candidate.overallEvaluation } : {}),
     nextTime: candidate.nextTime,
   };
 }

@@ -454,13 +454,12 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.essay-composer .essay-input__reading > span { flex: none; white-space: nowrap; }
-.essay-composer .essay-input__reading progress {
-  flex: 1 1 70px;
-  min-inline-size: 48px;
-  max-inline-size: 180px;
-  block-size: 4px;
-  accent-color: var(--rn-button);
+.essay-composer .essay-input__reading > span { flex: none; white-space: nowrap; color: var(--rn-pencil); font-weight: 500; }
+.essay-composer .essay-input__reading .upload-progress {
+  flex: 1 1 80px;
+  min-inline-size: 56px;
+  max-inline-size: 200px;
+  margin: 0;
 }
 .essay-composer .essay-input__cancel {
   flex: none;

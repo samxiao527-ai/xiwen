@@ -114,6 +114,76 @@ describe('详细报告创建页：上传坐在输入框里', () => {
     expect(html).not.toContain('原件已保存');
   });
 
+  it('逐张追加的多页被分析原文全部展示，仍保留上传原文入口与整体移除', () => {
+    const secondPage = {
+      ...sourceFile,
+      id: '33333333-3333-4333-8333-333333333333',
+      name: '被分析原文·第2页.png',
+      size: 3072,
+    };
+    const html = render({
+      course: 'language_literature',
+      level: 'SL',
+      assessmentType: 'paper1',
+      responses: [{
+        sourceText: '第一页 OCR 文字\n第二页 OCR 文字',
+        guidingQuestion: '作者如何通过意象表现归乡？',
+        content: '这篇作文正文内容足够长，用于通过校验和展示。',
+        sourceFile,
+        sourceFiles: [sourceFile, secondPage],
+      }],
+    });
+    expect(html).toContain('被分析原文·广告.png');
+    expect(html).toContain('被分析原文·第2页.png');
+    expect(html).toContain(`href="/api/materials/${sourceFile.id}"`);
+    expect(html).toContain(`href="/api/materials/${secondPage.id}"`);
+    expect(html).toContain('aria-label="移除全部 2 个附件"');
+    expect(html).toContain('<span>上传原文</span>');
+  });
+
+  it('逐张追加的多张作文照片全部展示，并显示累计识别字数，仍可继续上传作文', () => {
+    const secondPage = {
+      ...sourceFile,
+      id: '55555555-5555-4555-8555-555555555555',
+      name: '作文第2页.png',
+      size: 4096,
+    };
+    const content = '第一页识别出的作文文字。\n第二页识别出的作文文字。';
+    const input: GradingInput = {
+      course: 'language_literature',
+      level: 'SL',
+      assessmentType: 'paper1',
+      responses: [{
+        sourceText: '被分析原文内容足够长，用于通过校验。',
+        guidingQuestion: '作者如何通过意象表现归乡？',
+        content,
+        contentFile: sourceFile,
+        contentFiles: [sourceFile, secondPage],
+      }],
+    };
+    const html = render(input);
+    expect(html).toContain('被分析原文·广告.png');
+    expect(html).toContain('作文第2页.png');
+    expect(html).not.toContain(`href="/api/materials/${sourceFile.id}"`);
+    expect(html).toContain(`已读取 ${content.length} 个字符`);
+    expect(html).toContain('<span>上传作文</span>');
+    expect(html).toContain('aria-label="移除上传结果"');
+    expect(html).not.toContain('上传解析结果将替换当前作文正文');
+
+    const paper2Html = render({
+      course: 'language_literature',
+      level: 'SL',
+      assessmentType: 'paper2',
+      question: '比较两位作者如何表现孤独。',
+      works: ['作品甲', '作品乙'],
+      content: '比较论文第一页。\n比较论文第二页。',
+      contentFile: sourceFile,
+      contentFiles: [sourceFile, secondPage],
+    });
+    expect(paper2Html).toContain('被分析原文·广告.png');
+    expect(paper2Html).toContain('作文第2页.png');
+  });
+
   it('Paper 2 的所答题目同样在输入框内上传，保留原字段与作品输入', () => {
     const input: GradingInput = {
       course: 'language_literature',

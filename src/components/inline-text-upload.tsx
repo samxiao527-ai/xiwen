@@ -9,8 +9,9 @@ import { uploadMaterial } from '@/lib/material-upload';
 import { uploadText, type UploadPhase } from '@/lib/upload-text';
 import { UPLOAD_ACCEPT } from '@/lib/upload-rules';
 import { toUserErrorMessage } from '@/lib/ui-errors';
+import { UploadProgressBar } from '@/components/upload-progress';
 
-type UploadTextHandler = (text: string, material?: MaterialRef) => boolean | void;
+type UploadTextHandler = (text: string, material?: MaterialRef, materials?: MaterialRef[]) => boolean | void;
 
 interface RecognizedTextFile {
   name: string;
@@ -37,6 +38,8 @@ export function InlineTextUpload({
   id,
   label = '上传作文文件',
   triggerLabel = '上传作文',
+  materials,
+  textLength,
   onText,
   onRemove,
   disabled = false,
@@ -45,6 +48,10 @@ export function InlineTextUpload({
   id: string;
   label?: string;
   triggerLabel?: string;
+  /** 逐张追加的作文原件列表；提供时优先展示全部已上传文件。 */
+  materials?: MaterialRef[];
+  /** 当前作文正文总字数，用于在多张追加后显示累计识别结果。 */
+  textLength?: number;
   onText: UploadTextHandler;
   onRemove?: () => void;
   disabled?: boolean;
@@ -113,8 +120,9 @@ export function InlineTextUpload({
       }
 
       const text = joinRecognizedTexts(results.map((item) => item.text));
-      const material = results.find((item) => item.material)?.material;
-      const accepted = onTextRef.current(text, material);
+      const uploadedMaterials = results.flatMap((item) => item.material ? [item.material] : []);
+      const material = uploadedMaterials[0];
+      const accepted = onTextRef.current(text, material, uploadedMaterials);
       if (accepted === false) {
         setStatus('idle');
         setMessage('已取消替换，原正文保持不变。');
@@ -161,17 +169,11 @@ export function InlineTextUpload({
     onRemove?.();
   }
 
-  const readingLabel = batch && batch.total > 1
-    ? phase === 'processing'
-      ? `正在识别第 ${batch.index + 1}/${batch.total} 个…`
-      : phase === 'uploading' && progress !== undefined
-        ? `正在上传第 ${batch.index + 1}/${batch.total} 个 ${progress}%`
-        : `正在准备第 ${batch.index + 1}/${batch.total} 个…`
-    : phase === 'processing'
-      ? '正在识别文字…'
-      : phase === 'uploading' && progress !== undefined
-        ? `正在上传 ${progress}%`
-        : '正在准备文件…';
+  const readingLabel = '上传中';
+  const displayFiles: RecognizedTextFile[] = materials?.length
+    ? materials.map((item) => ({ name: item.name, isImage: item.mimeType.startsWith('image/') }))
+    : recognizedFiles;
+  const shownCharCount = textLength ?? charCount;
 
   return (
     <div
@@ -236,19 +238,19 @@ export function InlineTextUpload({
             <span>{triggerLabel}</span>
           </button>
         ) : null}
-        {recognizedFiles.length > 0 && !reading ? (
+        {displayFiles.length > 0 && !reading ? (
           <span className={`essay-file${status === 'error' ? '' : ' form-success'}`} role="status">
             <span className="essay-file__list">
-              {recognizedFiles.map((file, index) => (
+              {displayFiles.map((file, index) => (
                 <span className="essay-file__item" key={`${file.name}-${index}`}>
                   {file.isImage
                     ? <ImageIcon size={14} strokeWidth={1.9} aria-hidden="true" />
                     : <FileText size={14} strokeWidth={1.9} aria-hidden="true" />}
-                  <span className="essay-file__name" title={file.name}>{file.name}</span>
+                  <span className="essay-file__name" title={file.name}>{file.isImage ? `第 ${index + 1} 页` : file.name}</span>
                 </span>
               ))}
             </span>
-            {charCount > 0 ? <span className="essay-file__meta">已读取 {charCount} 个字符</span> : null}
+            {shownCharCount > 0 ? <span className="essay-file__meta">已读取 {shownCharCount} 个字符</span> : null}
             <button type="button" className="essay-file__remove" disabled={disabled} aria-label="移除上传结果" onClick={dismiss}>
               <X size={14} strokeWidth={2} aria-hidden="true" />
             </button>
@@ -257,11 +259,9 @@ export function InlineTextUpload({
         {reading ? (
           <div className="essay-input__reading">
             <span role="status">{readingLabel}</span>
-            <progress
-              className="upload-progress"
-              max={100}
+            <UploadProgressBar
               value={phase === 'uploading' && progress !== undefined ? progress : undefined}
-              aria-label={`上传 ${batch?.fileName ?? '文件'}`}
+              label={`上传 ${batch?.fileName ?? '文件'}`}
             />
             <button type="button" className="essay-input__cancel" onClick={cancel}>取消</button>
           </div>

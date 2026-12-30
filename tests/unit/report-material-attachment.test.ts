@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MaterialLink, MaterialOriginal } from '@/components/material-attachment';
 import { ReportWorkspace } from '@/components/report-workspace/report-workspace';
+import { ReportPrintContent } from '@/components/report-workspace/report-print-content';
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import { sampleGradingInput, sampleReport } from '@/lib/sample-report';
 
@@ -129,5 +130,88 @@ describe('报告中的原件回看', () => {
     expect(html).toContain('广告原文.pdf');
     expect(html).toContain(`href="/api/materials/${pdfFile.id}"`);
     expect(html).not.toContain('被分析原文原件');
+  });
+
+  it('逐张追加的多页被分析原文在报告折叠栏与打印中全部保留', () => {
+    if (sampleGradingInput.assessmentType !== 'paper1') throw new Error('样例应为 Paper 1');
+    const secondPage = {
+      ...imageFile,
+      id: '44444444-4444-4444-8444-444444444444',
+      name: '广告原文-第2页.png',
+      size: 4096,
+    };
+    const input: GradingInput = {
+      ...sampleGradingInput,
+      responses: [{
+        ...sampleGradingInput.responses[0],
+        sourceText: '第一页被分析原文。\n第二页被分析原文。',
+        sourceFile: imageFile,
+        sourceFiles: [imageFile, secondPage],
+      }],
+    };
+    const workspaceHtml = renderToStaticMarkup(createElement(ReportWorkspace, {
+      report: sampleReport,
+      reportId: 'report-id',
+      title: '样例报告',
+      history: [],
+      revisionId: 'revision-id',
+      sample: true,
+      gradingInput: input,
+    }));
+    expect(workspaceHtml).toContain('被分析原文原件 1');
+    expect(workspaceHtml).toContain('被分析原文原件 2');
+    expect(workspaceHtml).toContain(`src="/api/materials/${imageFile.id}"`);
+    expect(workspaceHtml).toContain(`src="/api/materials/${secondPage.id}"`);
+    expect(workspaceHtml).toContain('第一页被分析原文。');
+    expect(workspaceHtml).toContain('第二页被分析原文。');
+
+    const printHtml = renderToStaticMarkup(createElement(ReportPrintContent, {
+      report: sampleReport,
+      input,
+      title: '样例报告',
+    }));
+    expect(printHtml).toContain('原件：广告原文.png、广告原文-第2页.png');
+    expect(printHtml).toContain('第一页被分析原文。');
+    expect(printHtml).toContain('第二页被分析原文。');
+  });
+
+  it('逐张追加的多张作文照片在报告学生稿与打印中全部保留', () => {
+    if (sampleGradingInput.assessmentType !== 'paper1') throw new Error('样例应为 Paper 1');
+    const secondPage = {
+      ...imageFile,
+      id: '66666666-6666-4666-8666-666666666666',
+      name: '手写作文-第2页.png',
+      size: 4096,
+    };
+    const input: GradingInput = {
+      ...sampleGradingInput,
+      responses: [{
+        ...sampleGradingInput.responses[0],
+        contentFile: imageFile,
+        contentFiles: [imageFile, secondPage],
+      }],
+    };
+    const workspaceHtml = renderToStaticMarkup(createElement(ReportWorkspace, {
+      report: sampleReport,
+      reportId: 'report-id',
+      title: '样例报告',
+      history: [],
+      revisionId: 'revision-id',
+      sample: true,
+      gradingInput: input,
+    }));
+    expect(workspaceHtml).toContain('学生稿原件 1');
+    expect(workspaceHtml).toContain('学生稿原件 2');
+    expect(workspaceHtml).toContain(`src="/api/materials/${imageFile.id}"`);
+    expect(workspaceHtml).toContain(`src="/api/materials/${secondPage.id}"`);
+    expect(workspaceHtml).toContain('本文认为，作者借水的意象与今昔对比呈现归乡者的陌生感');
+
+    const printHtml = renderToStaticMarkup(createElement(ReportPrintContent, {
+      report: sampleReport,
+      input,
+      title: '样例报告',
+    }));
+    expect(printHtml).toContain('学生稿原件：广告原文.png、手写作文-第2页.png');
+    expect(printHtml).toContain('本文认为，作者借水的意象与今昔对比呈现归乡者的陌生感');
   });
 });

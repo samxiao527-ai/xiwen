@@ -3,13 +3,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
 import { describeBatchFailures, runSequentialFileUpload } from '@/lib/batch-upload';
-import { isImageFile } from '@/lib/image-compress';
 import { describeMaterialUpload } from '@/lib/grading/material-feedback';
 import { aggregateMaterialUploads } from '@/lib/grading/material-batch';
 import { isImageMaterial, type MaterialPurpose, type MaterialRef, type MaterialUploadResult } from '@/lib/grading/materials';
 import { uploadMaterial } from '@/lib/material-upload';
 import { UPLOAD_ACCEPT } from '@/lib/upload-rules';
 import type { UploadPhase } from '@/lib/upload-text';
+import { UploadProgressBar } from '@/components/upload-progress';
 
 type MaterialTone = 'success' | 'info' | 'warning' | 'error';
 
@@ -40,6 +40,7 @@ export function MaterialUploadField({
   label,
   triggerLabel,
   material = null,
+  materials,
   disabled = false,
   confirmBeforeUpload,
   onExtracted,
@@ -51,6 +52,8 @@ export function MaterialUploadField({
   label: string;
   triggerLabel: string;
   material?: MaterialRef | null;
+  /** 多页原文：按顺序展示全部已上传原件；未提供时退回单附件 material。 */
+  materials?: MaterialRef[];
   disabled?: boolean;
   confirmBeforeUpload?: () => boolean;
   onExtracted: (result: MaterialUploadResult) => boolean | void;
@@ -96,10 +99,8 @@ export function MaterialUploadField({
         setBatch({ index, total: files.length, fileName: file.name });
         setPhase('preparing');
         setProgress(undefined);
-        // 单张原文图片仍只保存原件交给视觉模型；一次传多张原文图片时，各页先 OCR 出文字合并，
-        // 否则单份 sourceFile 的现有结构会丢掉后续页面。首张原件仍作为报告附件。
-        const uploadPurpose = purpose === 'source' && files.length > 1 && isImageFile(file) ? 'essay' : purpose;
-        const result = await uploadMaterial(file, uploadPurpose, {
+        // 原文照片始终只保存原件、不做 OCR；多页时 report 评分会把全部原件图片交给视觉模型。
+        const result = await uploadMaterial(file, purpose, {
           signal: controller.signal,
           onProgress: (nextProgress, nextPhase) => {
             if (controllerRef.current !== controller) return;
@@ -175,23 +176,15 @@ export function MaterialUploadField({
     onRemove?.();
   }
 
-  const readingLabel = batch && batch.total > 1
-    ? phase === 'processing'
-      ? `正在识别第 ${batch.index + 1}/${batch.total} 个…`
-      : phase === 'uploading' && progress !== undefined
-        ? `正在上传第 ${batch.index + 1}/${batch.total} 个 ${progress}%`
-        : `正在准备第 ${batch.index + 1}/${batch.total} 个…`
-    : phase === 'processing'
-      ? '正在识别文字…'
-      : phase === 'uploading' && progress !== undefined
-        ? `正在上传 ${progress}%`
-        : '正在准备文件…';
+  const readingLabel = '上传中';
 
-  const displayFiles: RecognizedMaterialFile[] = recognizedFiles.length > 0
-    ? recognizedFiles
-    : material
-      ? [{ id: material.id, name: material.name, mimeType: material.mimeType }]
-      : [];
+  const displayFiles: RecognizedMaterialFile[] = materials?.length
+    ? materials.map((item) => ({ id: item.id, name: item.name, mimeType: item.mimeType }))
+    : recognizedFiles.length > 0
+      ? recognizedFiles
+      : material
+        ? [{ id: material.id, name: material.name, mimeType: material.mimeType }]
+        : [];
 
   return (
     <div
@@ -252,7 +245,7 @@ export function MaterialUploadField({
         {displayFiles.length > 0 && !reading ? (
           <span className="essay-file">
             <span className="essay-file__list">
-              {displayFiles.map((file) => (
+              {displayFiles.map((file, index) => (
                 <span className="essay-file__item" key={file.id}>
                   {file.mimeType.startsWith('image/')
                     ? <ImageIcon size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -265,7 +258,7 @@ export function MaterialUploadField({
                     title={file.name}
                     aria-label={`查看原件 ${file.name}`}
                   >
-                    {file.name}
+                    {file.mimeType.startsWith('image/') ? `第 ${index + 1} 页` : file.name}
                   </a>
                 </span>
               ))}
@@ -275,7 +268,7 @@ export function MaterialUploadField({
                 type="button"
                 className="essay-file__remove"
                 disabled={disabled}
-                aria-label={`移除附件 ${displayFiles[0].name}`}
+                aria-label={displayFiles.length > 1 ? `移除全部 ${displayFiles.length} 个附件` : `移除附件 ${displayFiles[0].name}`}
                 onClick={remove}
               >
                 <X size={14} strokeWidth={2} aria-hidden="true" />
@@ -286,11 +279,9 @@ export function MaterialUploadField({
         {reading ? (
           <div className="essay-input__reading">
             <span role="status">{readingLabel}</span>
-            <progress
-              className="upload-progress"
-              max={100}
+            <UploadProgressBar
               value={phase === 'uploading' && progress !== undefined ? progress : undefined}
-              aria-label={`上传 ${batch?.fileName ?? '文件'}`}
+              label={`上传 ${batch?.fileName ?? '文件'}`}
             />
             <button type="button" className="essay-input__cancel" onClick={cancel}>取消</button>
           </div>

@@ -1,7 +1,7 @@
 import 'server-only';
 import { generateText, Output } from 'ai';
 import { createDeepSeek } from '@ai-sdk/deepseek';
-import { aiGradingSchema, type GradingImageAttachment } from '@/lib/grading/schema';
+import { aiGradingGenerationSchema, type GradingImageAttachment } from '@/lib/grading/schema';
 import { GRADING_SYSTEM_PROMPT, gradingImageLabel } from '@/lib/grading/prompt';
 import { aiEssayObservationSchema } from '@/lib/analysis/schema';
 import { ANALYSIS_SYSTEM_PROMPT } from '@/lib/analysis/prompt';
@@ -269,7 +269,16 @@ export async function generateGradingCandidate(
           content: [
             { type: 'text' as const, text: prompt },
             ...images.flatMap((image) => [
-              { type: 'text' as const, text: `【${gradingImageLabel(image.role, image.responseIndex)}｜原件：${image.material.name}】` },
+              {
+                type: 'text' as const,
+                text: `【${gradingImageLabel(
+                  image.role,
+                  image.responseIndex,
+                  image.sourcePage && image.sourcePageCount && image.sourcePageCount > 1
+                    ? { index: image.sourcePage, total: image.sourcePageCount }
+                    : undefined,
+                )}｜原件：${image.material.name}】`,
+              },
               {
                 type: 'file' as const,
                 mediaType: image.material.mimeType,
@@ -283,7 +292,7 @@ export async function generateGradingCandidate(
       : { prompt };
     const { output } = await loggedModelCall(modelId, () => generateText({
       model: deepseek(modelId),
-      output: Output.object({ schema: aiGradingSchema }),
+      output: Output.object({ schema: aiGradingGenerationSchema }),
       system: GRADING_SYSTEM_PROMPT,
       ...request,
       temperature: 0,

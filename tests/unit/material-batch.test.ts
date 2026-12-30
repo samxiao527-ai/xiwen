@@ -28,6 +28,7 @@ describe('材料栏多文件结果聚合', () => {
       result(2, { text: '原文第二页', guidingQuestion: '第二份提取的引导题', guidingQuestionStatus: 'extracted' }),
     ]);
     expect(aggregate.material).toEqual(material(1));
+    expect(aggregate.materials).toEqual([material(1), material(2)]);
     expect(aggregate.text).toBe('原文第一页\n原文第二页');
     expect(aggregate.guidingQuestion).toBe('第一份提取的引导题');
     expect(aggregate.guidingQuestionStatus).toBe('extracted');
@@ -39,6 +40,7 @@ describe('材料栏多文件结果聚合', () => {
       result(2, { text: '题目二全文', guidingQuestion: '题目二', guidingQuestionStatus: 'extracted' }),
     ]);
     expect(combined.material).toEqual(material(1));
+    expect(combined.materials).toEqual([material(1), material(2)]);
     expect(combined.text).toBe('题目一全文\n题目二全文');
     expect(combined.guidingQuestion).toBe('题目一\n题目二');
     expect(combined.guidingQuestionStatus).toBe('extracted');

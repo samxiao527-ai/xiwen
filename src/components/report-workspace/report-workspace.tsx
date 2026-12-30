@@ -1,58 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import type { Citation } from '@/lib/knowledge/types';
-import { buildWorkspaceResponse, type FeedbackTab, type ReportAnchor } from '@/lib/grading/report-workspace';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildWorkspaceResponse } from '@/lib/grading/report-workspace';
 import { Button } from '@/components/ui/button';
-import { CitationDrawer } from '@/components/citation-drawer';
 import { MaterialLink } from '@/components/material-attachment';
 import { RevisionHistory } from '@/components/revision-history';
 import type { LongitudinalReportViewProps } from '@/components/longitudinal-report-view';
 import type { GradingInput } from '@/lib/grading/schema';
-import { EssayPanel } from './essay-panel';
+import { AnnotatedEssay } from './essay-panel';
 import { SourcePanel } from './source-panel';
-import { FeedbackPanel } from './feedback-panel';
+import { AnnotationPanel } from './annotation-panel';
+import { ReportDetailSection } from './report-detail-section';
 import { ReportPrintContent } from './report-print-content';
 import { ReflectionPanel, type ReportReflectionTurn } from './reflection-panel';
-
-type MobileView = 'source' | 'essay' | 'feedback';
-type NavigationRequest = { anchorId: string; destination: MobileView; requestId: number };
-type LocateOrigin = { anchorId: string; kind: 'evidence' | 'suggestion' };
+import { contentFilesOf } from '@/lib/grading/source-pages';
 
 export function ReportWorkspace({ report, reportId, title, history, revisionId, comparison = null, sample = false, gradingInput, reflectionTurns }: LongitudinalReportViewProps & { gradingInput: GradingInput | null; reflectionTurns: ReportReflectionTurn[] }) {
   const [activeResponse, setActiveResponse] = useState(0);
-  const [activeTab, setActiveTab] = useState<FeedbackTab>('overview');
-  const [selectedAnchorId, setSelectedAnchorId] = useState<string | null>(null);
-  const [citation, setCitation] = useState<Citation | null>(null);
-  const [navigation, setNavigation] = useState<NavigationRequest | null>(null);
-  const [locateOrigin, setLocateOrigin] = useState<LocateOrigin | null>(null);
+  const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const navigationId = useRef(0);
-  // 定位闭环：记录「定位原文/学生稿」触发按钮与「返回批注/建议」时的焦点恢复目标。
-  const locateTriggerRef = useRef<HTMLElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const isPaper1 = report.assessmentType === 'paper1';
-
-  // 中屏断点订阅走 useSyncExternalStore：初始默认视图按断点取值，
-  // 断点变化不再强制重置用户手动选择的视图（仅 Paper 2 无原文视图时回退）。
-  const subscribeMidRange = useCallback((onStoreChange: () => void) => {
-    if (typeof window === 'undefined') return () => {};
-    const query = window.matchMedia('(min-width: 821px) and (max-width: 1180px)');
-    query.addEventListener('change', onStoreChange);
-    return () => query.removeEventListener('change', onStoreChange);
-  }, []);
-  const inMidRange = useSyncExternalStore(
-    subscribeMidRange,
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 821px) and (max-width: 1180px)').matches,
-    () => false,
-  );
-  // 用户手动选择的视图；未选择前跟随当前断点默认（中屏学生稿，其余反馈）。
-  const [userView, setUserView] = useState<MobileView | null>(null);
-  const mobileView: MobileView = userView === 'source' && !isPaper1
-    ? 'essay'
-    : userView ?? (inMidRange ? 'essay' : 'feedback');
+  const hasResponseSwitch = isPaper1 && report.level === 'HL' && report.responses.length > 1;
 
   const model = useMemo(
     () => buildWorkspaceResponse(report, gradingInput, activeResponse),
@@ -62,129 +31,80 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
     ? gradingInput.responses[activeResponse] ?? null
     : null;
   const paper2QuestionFile = gradingInput?.assessmentType === 'paper2' ? gradingInput.questionFile : undefined;
-  const activeContentFile = gradingInput?.assessmentType === 'paper1'
-    ? activePaper1Response?.contentFile
-    : gradingInput?.contentFile;
-  const selectedAnchor = selectedAnchorId
-    ? [...model.evidence, ...model.suggestions].find((anchor) => anchor.id === selectedAnchorId) ?? null
-    : null;
-  const reflectionAnchor = selectedAnchor ? {
-    id: selectedAnchor.id,
-    label: selectedAnchor.kind === 'evidence'
-      ? `批注 ${selectedAnchor.displayIndex + 1}`
-      : `建议 ${selectedAnchor.displayIndex + 1}`,
-  } : null;
+  const activeContentFiles = contentFilesOf(
+    gradingInput?.assessmentType === 'paper1'
+      ? activePaper1Response
+      : gradingInput?.assessmentType === 'paper2'
+        ? gradingInput
+        : null,
+  );
   const reflectionAvailable = gradingInput?.assessmentType === 'paper1'
     && Boolean(gradingInput.responses[activeResponse]);
+  const selectedAnnotation = selectedAnnotationId
+    ? model.annotations.find((annotation) => annotation.id === selectedAnnotationId) ?? null
+    : null;
+  const selectedIndex = selectedAnnotation ? model.annotations.findIndex((annotation) => annotation.id === selectedAnnotation.id) : -1;
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     root.querySelector<HTMLElement>('.report-workspace__source-scroll')?.scrollTo({ top: 0, behavior: 'auto' });
     root.querySelector<HTMLElement>('.report-workspace__essay-scroll')?.scrollTo({ top: 0, behavior: 'auto' });
-    root.querySelector<HTMLElement>('.report-workspace__feedback-scroll')?.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeResponse]);
 
   useEffect(() => {
-    if (!navigation) return;
-    const frame = window.requestAnimationFrame(() => {
-      const root = rootRef.current;
-      const selector = navigation.destination === 'feedback'
-        ? 'data-feedback-anchor'
-        : navigation.destination === 'source' ? 'data-source-anchor' : 'data-origin-anchor';
-      const target = root?.querySelector<HTMLElement>(`[${selector}="${navigation.anchorId}"]`);
-      if (!target) return;
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
-      // 通用焦点恢复：返回回程优先把焦点还给触发按钮（如「定位学生稿」）；
-      // 触发按钮已不在文档中时回退到定位目标卡片本身。
-      const restore = restoreFocusRef.current;
-      restoreFocusRef.current = null;
-      const focusTarget = restore && restore.isConnected ? restore : target;
-      focusTarget.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [navigation]);
-
-  // 捕获阶段记录被点击的「定位原文/学生稿」按钮，作为「返回批注/建议」的焦点恢复目标。
-  function captureLocateTrigger(event: ReactMouseEvent<HTMLDivElement>) {
-    const target = event.target instanceof Element ? event.target : null;
-    const trigger = target?.closest<HTMLElement>('.report-workspace__locate');
-    if (trigger) locateTriggerRef.current = trigger;
-  }
-
-  function clearLocateState() {
-    setLocateOrigin(null);
-    locateTriggerRef.current = null;
-  }
-
-  function activateAnchor(anchor: ReportAnchor, source: MobileView, feedbackTarget: 'source' | 'essay' = 'essay') {
-    const destination: MobileView = source === 'feedback'
-      ? isPaper1 ? feedbackTarget : 'essay'
-      : 'feedback';
-    if (source !== 'feedback' && !anchor.target && !anchor.sourceTarget) return;
-    if (source === 'feedback' && !(feedbackTarget === 'source' ? anchor.sourceTarget : anchor.target)) return;
-    if (selectedAnchorId === anchor.id && navigation?.destination === destination) {
-      setSelectedAnchorId(null);
-      setNavigation(null);
-      clearLocateState();
-      return;
-    }
-    if (source === 'feedback') {
-      // 从批注/建议卡片定位到原文或学生稿：记录触发点供「返回批注/建议」使用。
-      setLocateOrigin({ anchorId: anchor.id, kind: anchor.kind });
-    } else {
-      // 从正文标记回到反馈：定位闭环已完成，清空返回入口。
-      clearLocateState();
-    }
-    if (source !== 'feedback') setActiveTab(anchor.kind === 'evidence' ? 'annotations' : 'suggestions');
-    setUserView(destination);
-    setSelectedAnchorId(anchor.id);
-    navigationId.current += 1;
-    setNavigation({ anchorId: anchor.id, destination, requestId: navigationId.current });
-  }
-
-  function returnFromLocate() {
-    const origin = locateOrigin;
-    if (!origin) return;
-    const anchor = [...model.evidence, ...model.suggestions].find((item) => item.id === origin.anchorId);
-    if (!anchor) {
-      // 旧报告/无建议降级：触发卡片已不存在时入口自行失效。
-      clearLocateState();
-      return;
-    }
-    setActiveTab(anchor.kind === 'evidence' ? 'annotations' : 'suggestions');
-    setUserView('feedback');
-    setSelectedAnchorId(anchor.id);
-    restoreFocusRef.current = locateTriggerRef.current;
-    locateTriggerRef.current = null;
-    setLocateOrigin(null);
-    navigationId.current += 1;
-    setNavigation({ anchorId: anchor.id, destination: 'feedback', requestId: navigationId.current });
-  }
-
-  function changeTab(tab: FeedbackTab) {
-    setActiveTab(tab);
-    setSelectedAnchorId(null);
-    setNavigation(null);
-    clearLocateState();
-  }
+    if (!selectedAnnotationId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      const id = selectedAnnotationId;
+      setSelectedAnnotationId(null);
+      window.requestAnimationFrame(() => {
+        rootRef.current?.querySelector<HTMLElement>(`[data-annotation-marker="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedAnnotationId]);
 
   function changeResponse(responseIndex: number) {
     setActiveResponse(responseIndex);
-    setSelectedAnchorId(null);
-    setNavigation(null);
-    clearLocateState();
+    setSelectedAnnotationId(null);
   }
 
-  function changeMobileView(view: MobileView) {
-    // 用户手动切回反馈视图视为定位闭环结束，隐藏「返回批注/建议」。
-    if (view === 'feedback') clearLocateState();
-    setUserView(view);
+  function focusMarker(id: string) {
+    const markers = rootRef.current?.querySelectorAll<HTMLElement>(`[data-annotation-marker="${CSS.escape(id)}"]`);
+    markers?.[0]?.focus({ preventScroll: true });
+  }
+
+  function selectAnnotation(id: string) {
+    setSelectedAnnotationId(id);
+  }
+
+  function selectSibling(delta: number) {
+    if (selectedIndex < 0) return;
+    const next = model.annotations[selectedIndex + delta];
+    if (!next) return;
+    setSelectedAnnotationId(next.id);
+    window.requestAnimationFrame(() => {
+      const marker = rootRef.current?.querySelector<HTMLElement>(`[data-annotation-marker="${CSS.escape(next.id)}"]`);
+      marker?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+  }
+
+  function closeAnnotation() {
+    if (!selectedAnnotationId) return;
+    const id = selectedAnnotationId;
+    setSelectedAnnotationId(null);
+    window.requestAnimationFrame(() => focusMarker(id));
   }
 
   return (
-    <div className="report-workspace" ref={rootRef} data-assessment={report.assessmentType} onClickCapture={captureLocateTrigger}>
+    <div
+      className="report-workspace"
+      ref={rootRef}
+      data-assessment={report.assessmentType}
+    >
       <div className="report-workspace__screen">
         <header className="report-workspace__header">
           <div>
@@ -198,8 +118,8 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
             <Button variant="secondary" onClick={() => window.print()}>导出 PDF</Button>
           </div>
         </header>
-        <div className="report-workspace__toolbar">
-          {report.assessmentType === 'paper1' && report.level === 'HL' && report.responses.length > 1 ? (
+        {hasResponseSwitch ? (
+          <div className="report-workspace__toolbar">
             <div className="report-workspace__response-switch" role="group" aria-label="切换应答">
               {report.responses.map((response) => (
                 <button
@@ -210,20 +130,8 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
                 >应答 {response.responseIndex + 1}</button>
               ))}
             </div>
-          ) : <span />}
-          {locateOrigin ? (
-            <button
-              type="button"
-              className="report-workspace__return"
-              onClick={returnFromLocate}
-            ><ArrowLeft size={16} aria-hidden="true" />返回批注/建议</button>
-          ) : null}
-          <div className="report-workspace__mobile-view" role="group" aria-label="报告视图">
-            {isPaper1 ? <button type="button" aria-pressed={mobileView === 'source'} onClick={() => changeMobileView('source')}>原文</button> : null}
-            <button type="button" aria-pressed={mobileView === 'essay'} onClick={() => changeMobileView('essay')}>学生稿</button>
-            <button type="button" aria-pressed={mobileView === 'feedback'} onClick={() => changeMobileView('feedback')}>反馈</button>
           </div>
-        </div>
+        ) : null}
         {gradingInput ? (
           <section className="report-workspace__prompt" aria-label="作文题目">
             {gradingInput.assessmentType === 'paper1' ? (
@@ -244,43 +152,34 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
             )}
           </section>
         ) : null}
-        <div className="report-workspace__grid" data-mobile-view={mobileView}>
-          {isPaper1 ? (
-            <SourcePanel
-              report={report}
-              input={gradingInput}
+        {isPaper1 ? <SourcePanel report={report} input={gradingInput} model={model} /> : null}
+        <div className={`report-workspace__reader${selectedAnnotation ? ' report-workspace__reader--has-detail' : ''}`}>
+          <AnnotatedEssay
+            report={report}
+            model={model}
+            materials={activeContentFiles}
+            selectedAnnotationId={selectedAnnotationId}
+            onAnnotationSelect={selectAnnotation}
+          />
+          {selectedAnnotation ? (
+            <AnnotationPanel
+              annotation={selectedAnnotation}
               model={model}
-              selectedAnchorId={selectedAnchorId}
-              onAnchorActivate={(anchor) => activateAnchor(anchor, 'source')}
+              onClose={closeAnnotation}
+              onSelectPrevious={() => selectSibling(-1)}
+              onSelectNext={() => selectSibling(1)}
+              hasPrevious={selectedIndex > 0}
+              hasNext={selectedIndex >= 0 && selectedIndex < model.annotations.length - 1}
             />
           ) : null}
-          <EssayPanel
-            report={report}
-            model={model}
-            material={activeContentFile}
-            selectedAnchorId={selectedAnchorId}
-            onAnchorActivate={(anchor) => activateAnchor(anchor, 'essay')}
-          />
-          <FeedbackPanel
-            key={model.response.responseIndex}
-            report={report}
-            model={model}
-            activeTab={activeTab}
-            selectedAnchorId={selectedAnchorId}
-            selectedDestination={navigation?.destination ?? null}
-            revisionId={revisionId}
-            sample={sample}
-            onTabChange={changeTab}
-            onAnchorActivate={(anchor, target) => activateAnchor(anchor, 'feedback', target)}
-            onCitation={setCitation}
-          />
         </div>
+        <ReportDetailSection report={report} model={model} revisionId={revisionId} sample={sample} />
         {!sample && isPaper1 ? (
           <ReflectionPanel
             key={reportId}
             reportId={reportId}
             responseIndex={activeResponse}
-            anchor={reflectionAnchor}
+            anchor={null}
             available={reflectionAvailable}
             initialTurns={reflectionTurns}
           />
@@ -288,7 +187,6 @@ export function ReportWorkspace({ report, reportId, title, history, revisionId, 
         {sample ? null : <RevisionHistory reportId={reportId} totalScore={report.totalScore} history={history} previousReportId={comparison?.previousReportId} />}
       </div>
       <ReportPrintContent report={report} input={gradingInput} title={title} />
-      <CitationDrawer citation={citation} onClose={() => setCitation(null)} />
     </div>
   );
 }

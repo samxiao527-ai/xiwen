@@ -53,6 +53,29 @@ describe('作文输入的原件引用', () => {
     expect(parsed.questionFile?.name).toBe('所答题目.docx');
   });
 
+  it('Paper 1 支持逐张追加的原文原件列表 sourceFiles，同时继续保留首张 sourceFile', () => {
+    const second = { ...file, id: '33333333-3333-4333-8333-333333333333', name: '被分析原文-第2页.png', mimeType: 'image/png' };
+    const parsed = gradingInputSchema.parse({
+      ...basePaper1,
+      responses: [{ ...basePaper1.responses[0], sourceFile: file, sourceFiles: [file, second], contentFile: file, contentFiles: [file, second] }],
+    });
+    if (parsed.assessmentType !== 'paper1') throw new Error('unreachable');
+    expect(parsed.responses[0].sourceFile).toEqual(file);
+    expect(parsed.responses[0].sourceFiles).toEqual([file, second]);
+    expect(parsed.responses[0].contentFile).toEqual(file);
+    expect(parsed.responses[0].contentFiles).toEqual([file, second]);
+    const invalid = gradingInputSchema.safeParse({
+      ...basePaper1,
+      responses: [{ ...basePaper1.responses[0], sourceFiles: [{ ...file, id: '../evil' }] }],
+    });
+    expect(invalid.success).toBe(false);
+
+    const paper2Parsed = gradingInputSchema.parse({ ...basePaper2, contentFile: file, contentFiles: [file, second] });
+    if (paper2Parsed.assessmentType !== 'paper2') throw new Error('unreachable');
+    expect(paper2Parsed.contentFile).toEqual(file);
+    expect(paper2Parsed.contentFiles).toEqual([file, second]);
+  });
+
   it('伪造或损坏的原件引用会被拒绝，不进入草稿与报告', () => {
     const bad = gradingInputSchema.safeParse({
       ...basePaper1,

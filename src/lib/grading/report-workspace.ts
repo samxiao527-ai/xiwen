@@ -1,5 +1,6 @@
 import { splitEssayParagraphs } from '@/lib/grading/evidence';
 import type { CriterionReport, GradingInput, GradingReport } from '@/lib/grading/schema';
+import { criterionTitles } from '@/lib/grading/criteria';
 
 export type FeedbackTab = 'overview' | 'annotations' | 'suggestions';
 
@@ -31,6 +32,22 @@ export interface SuggestionAnchor extends AnchorBase {
 
 export type ReportAnchor = EvidenceAnchor | SuggestionAnchor;
 
+export type AnnotationKind = 'strength' | 'issue';
+
+export interface WorkspaceAnnotation {
+  id: string;
+  responseIndex: number;
+  itemIndex: number;
+  displayIndex: number;
+  kind: AnnotationKind;
+  title: string;
+  comment: string;
+  action: string;
+  criterion?: CriterionReport['criterion'];
+  target: AnchorTarget;
+  fromModel: boolean;
+}
+
 export interface WorkspaceParagraph {
   number: number;
   text: string;
@@ -43,6 +60,7 @@ export interface WorkspaceResponse {
   sourceParagraphs: WorkspaceParagraph[];
   evidence: EvidenceAnchor[];
   suggestions: SuggestionAnchor[];
+  annotations: WorkspaceAnnotation[];
 }
 
 export function getResponseContent(input: GradingInput | null, responseIndex: number): string | null {
@@ -73,6 +91,104 @@ function compareAnchors(first: ReportAnchor, second: ReportAnchor): number {
     return first.criterion.criterion.localeCompare(second.criterion.criterion) || first.itemIndex - second.itemIndex;
   }
   return first.itemIndex - second.itemIndex;
+}
+
+function locateAnnotationTarget(paragraphs: WorkspaceParagraph[], paragraph: number, excerpt: string): AnchorTarget | null {
+  const direct = evidenceTarget(paragraphs, { paragraph, excerpt });
+  if (direct && direct.start !== null && direct.end !== null) return direct;
+  const trimmed = excerpt.trim();
+  if (!trimmed) return null;
+  for (const item of paragraphs) {
+    const start = item.text.indexOf(trimmed);
+    if (start >= 0) return { paragraph: item.number, start, end: start + trimmed.length };
+  }
+  return null;
+}
+
+function buildAnnotations(
+  report: GradingReport,
+  response: GradingReport['responses'][number],
+  responseIndex: number,
+  paragraphs: WorkspaceParagraph[],
+): WorkspaceAnnotation[] {
+  type Draft = Omit<WorkspaceAnnotation, 'displayIndex' | 'responseIndex'>;
+  const drafts: Draft[] = [];
+
+  if (response.annotations?.length) {
+    response.annotations.forEach((annotation, itemIndex) => {
+      const target = locateAnnotationTarget(paragraphs, annotation.paragraph, annotation.excerpt);
+      if (!target || target.start === null || target.end === null) return;
+      drafts.push({
+        id: `annotation:${responseIndex}:${itemIndex}`,
+        itemIndex,
+        kind: annotation.kind,
+        title: annotation.title,
+        comment: annotation.comment,
+        action: annotation.action ?? '',
+        criterion: annotation.criterion,
+        target,
+        fromModel: true,
+      });
+    });
+  } else {
+    // 旧报告降级：用四项评分标准在作文中的引证各生成一条批注；亮点/问题按得分率判断。
+    response.criteria.forEach((criterion, itemIndex) => {
+      const target = locateAnnotationTarget(paragraphs, criterion.essayEvidence.paragraph, criterion.essayEvidence.excerpt);
+      if (!target || target.start === null || target.end === null) return;
+      const kind: AnnotationKind = criterion.score / criterion.maxScore >= 0.8 ? 'strength' : 'issue';
+      const matchedSuggestion = report.suggestions.find((suggestion) => (
+        suggestion.responseIndex === responseIndex
+        && suggestion.essayEvidence?.excerpt === criterion.essayEvidence.excerpt
+      )) ?? (kind === 'issue'
+        ? report.suggestions.find((suggestion) => (
+          suggestion.responseIndex === responseIndex
+          && suggestion.paragraph === criterion.essayEvidence.paragraph
+        ))
+        : undefined);
+      const action = kind === 'strength'
+        ? criterion.strengths.length
+          ? `继续保持：${criterion.strengths.join('；')}`
+          : `继续保持：${criterion.reason}`
+        : criterion.improvement ?? matchedSuggestion?.action ?? report.nextTime;
+      drafts.push({
+        id: `annotation:${responseIndex}:derived:${criterion.criterion}:${itemIndex}`,
+        itemIndex,
+        kind,
+        title: criterionTitles[criterion.criterion],
+        comment: criterion.reason,
+        action,
+        criterion: criterion.criterion,
+        target,
+        fromModel: false,
+      });
+    });
+    // 旧报告里未与四项标准引证重合的修改建议，也补成问题批注。
+    const criterionExcerpts = new Set(response.criteria.map((criterion) => criterion.essayEvidence.excerpt));
+    report.suggestions.forEach((suggestion, suggestionIndex) => {
+      if (suggestion.responseIndex !== responseIndex) return;
+      if (!suggestion.essayEvidence || criterionExcerpts.has(suggestion.essayEvidence.excerpt)) return;
+      const target = locateAnnotationTarget(paragraphs, suggestion.paragraph, suggestion.essayEvidence.excerpt);
+      if (!target || target.start === null || target.end === null) return;
+      drafts.push({
+        id: `annotation:${responseIndex}:suggestion:${suggestionIndex}`,
+        itemIndex: suggestionIndex,
+        kind: 'issue',
+        title: suggestion.problem,
+        comment: suggestion.problem,
+        action: suggestion.action,
+        target,
+        fromModel: false,
+      });
+    });
+  }
+
+  return drafts
+    .sort((first, second) => (
+      first.target.paragraph - second.target.paragraph
+      || (first.target.start ?? 0) - (second.target.start ?? 0)
+      || first.itemIndex - second.itemIndex
+    ))
+    .map((item, displayIndex) => ({ ...item, responseIndex, displayIndex }));
 }
 
 export function buildWorkspaceResponse(
@@ -139,5 +255,7 @@ export function buildWorkspaceResponse(
   }
   for (const paragraph of [...paragraphs, ...sourceParagraphs]) paragraph.anchors.sort(compareAnchors);
 
-  return { response, paragraphs, sourceParagraphs, evidence, suggestions };
+  const annotations = buildAnnotations(report, response, responseIndex, paragraphs);
+
+  return { response, paragraphs, sourceParagraphs, evidence, suggestions, annotations };
 }

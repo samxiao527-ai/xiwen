@@ -1,10 +1,9 @@
 import { Fragment } from 'react';
 import type { GradingInput, GradingReport } from '@/lib/grading/schema';
 import { splitEssayParagraphs } from '@/lib/grading/evidence';
-import { isImageMaterial } from '@/lib/grading/materials';
 import { buildWorkspaceResponse, getResponseContent } from '@/lib/grading/report-workspace';
 import { criterionTitles } from '@/lib/grading/criteria';
-import { citationLabel } from '@/lib/knowledge/citations';
+import { contentFilesOf, sourceFilesOf } from '@/lib/grading/source-pages';
 
 export function ReportPrintContent({ report, input, title }: {
   report: GradingReport;
@@ -27,17 +26,23 @@ export function ReportPrintContent({ report, input, title }: {
         const paragraphs = splitEssayParagraphs(content ?? '');
         const paper1Response = input?.assessmentType === 'paper1' ? input.responses[responseIndex] : null;
         const sourceParagraphs = splitEssayParagraphs(paper1Response?.sourceText ?? '');
-        const sourceImage = isImageMaterial(paper1Response?.sourceFile) ? paper1Response?.sourceFile : null;
-        const contentFile = input?.assessmentType === 'paper1' ? paper1Response?.contentFile : input?.contentFile;
-        const essayImage = isImageMaterial(contentFile) ? contentFile : null;
+        const sourceFiles = paper1Response ? sourceFilesOf(paper1Response) : [];
+        const contentFiles = contentFilesOf(
+          input?.assessmentType === 'paper1' ? paper1Response : input?.assessmentType === 'paper2' ? input : null,
+        );
         return (
           <Fragment key={`documents-${responseIndex}`}>
             {paper1 ? (
               <section className="report-print__source" aria-labelledby={`print-source-${responseIndex}`}>
                 <h2 id={`print-source-${responseIndex}`}>{multipleResponses ? `应答 ${responseIndex + 1} · ` : ''}被分析原文</h2>
-                {sourceParagraphs.length ? sourceParagraphs.map((paragraph, index) => (
-                  <p className="report-print__source-paragraph" key={index}>{paragraph}</p>
-                )) : sourceImage ? <p>被分析原文原件：{sourceImage.name}</p> : <p>被分析原文暂不可用</p>}
+                {sourceParagraphs.length ? (
+                  <>
+                    {sourceFiles.length ? <p className="report-print__source-files">原件：{sourceFiles.map((file) => file.name).join('、')}</p> : null}
+                    {sourceParagraphs.map((paragraph, index) => (
+                      <p className="report-print__source-paragraph" key={index}>{paragraph}</p>
+                    ))}
+                  </>
+                ) : sourceFiles.length ? <p>被分析原文原件：{sourceFiles.map((file) => file.name).join('、')}</p> : <p>被分析原文暂不可用</p>}
               </section>
             ) : null}
             <section className="report-print__essay" aria-labelledby={`print-essay-${responseIndex}`}>
@@ -55,9 +60,14 @@ export function ReportPrintContent({ report, input, title }: {
                   <p>《{input.works[0]}》与《{input.works[1]}》</p>
                 </div>
               ) : null}
-              {paragraphs.length ? paragraphs.map((paragraph, index) => (
-                <p className="report-print__paragraph" key={index}>{paragraph}</p>
-              )) : essayImage ? <p>学生稿原件：{essayImage.name}</p> : <p>学生稿暂不可用</p>}
+              {paragraphs.length ? (
+                <>
+                  {contentFiles.length ? <p className="report-print__essay-files">学生稿原件：{contentFiles.map((file) => file.name).join('、')}</p> : null}
+                  {paragraphs.map((paragraph, index) => (
+                    <p className="report-print__paragraph" key={index}>{paragraph}</p>
+                  ))}
+                </>
+              ) : contentFiles.length ? <p>学生稿原件：{contentFiles.map((file) => file.name).join('、')}</p> : <p>学生稿暂不可用</p>}
             </section>
           </Fragment>
         );
@@ -66,6 +76,7 @@ export function ReportPrintContent({ report, input, title }: {
       <section className="report-print__overall" aria-labelledby="print-overall-heading">
         <h2 id="print-overall-heading">总评</h2>
         <p>整篇报告总分：<strong>{report.totalScore} / {report.maxScore}</strong></p>
+        {report.overallEvaluation ? <p className="report-print__overall-evaluation">{report.overallEvaluation}</p> : null}
       </section>
 
       {report.responses.map((response) => {
@@ -80,25 +91,40 @@ export function ReportPrintContent({ report, input, title }: {
               <p>下次注意：{report.nextTime}</p>
             </section>
             <div className="report-print__criteria">
-              {response.criteria.map((criterion) => (
-                <article className="report-print__criterion" key={criterion.criterion}>
-                  <h3>标准 {criterion.criterion} · {criterionTitles[criterion.criterion]} · {criterion.score} / {criterion.maxScore}</h3>
-                  <p>{criterion.reason}</p>
-                  {paper1 ? (
-                    criterion.sourceEvidence ? (
-                      <p className="report-print__evidence">被分析原文引证 · 第 {criterion.sourceEvidence.paragraph} 段：“{criterion.sourceEvidence.excerpt}”</p>
-                    ) : <p className="report-print__evidence">被分析原文引证：旧报告未保存原文引证。</p>
-                  ) : null}
-                  <p className="report-print__evidence">学生稿引证 · 第 {criterion.essayEvidence.paragraph} 段：“{criterion.essayEvidence.excerpt}”</p>
-                  {criterion.strengths.length ? <p>亮点：{criterion.strengths.join('；')}</p> : null}
-                  <div className="citation-links">
-                    {criterion.citations.map((item) => (
-                      <button type="button" tabIndex={-1} key={item.chunkId}>{citationLabel(item)}</button>
-                    ))}
-                  </div>
-                </article>
-              ))}
+              {response.criteria.map((criterion) => {
+                const improvement = criterion.improvement
+                  ?? model.suggestions.find((anchor) => anchor.suggestion.paragraph === criterion.essayEvidence.paragraph)?.suggestion.action;
+                return (
+                  <article className="report-print__criterion" key={criterion.criterion}>
+                    <h3>标准 {criterion.criterion} · {criterionTitles[criterion.criterion]} · {criterion.score} / {criterion.maxScore}</h3>
+                    <p>{criterion.reason}</p>
+                    {criterion.strengths.length ? <p>亮点：{criterion.strengths.join('；')}</p> : null}
+                    {improvement ? <p>提升方向：{improvement}</p> : null}
+                  </article>
+                );
+              })}
             </div>
+            {model.annotations.length ? (
+              <section className="report-print__annotations">
+                <h3>逐句批注</h3>
+                <ol>
+                  {model.annotations.map((annotation) => {
+                    const paragraph = model.paragraphs[annotation.target.paragraph - 1];
+                    const excerpt = paragraph && annotation.target.start !== null && annotation.target.end !== null
+                      ? paragraph.text.slice(annotation.target.start, annotation.target.end)
+                      : '';
+                    return (
+                      <li className="report-print__annotation" key={annotation.id}>
+                        <h4>第 {annotation.target.paragraph} 段 · {annotation.kind === 'strength' ? '亮点' : '待提升'} · {annotation.title}</h4>
+                        {excerpt ? <p className="report-print__annotation-quote">“{excerpt}”</p> : null}
+                        <p>{annotation.comment}</p>
+                        {annotation.action ? <p>{annotation.kind === 'strength' ? annotation.action : `怎么改：${annotation.action}`}</p> : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            ) : null}
             <section className="report-print__suggestions">
               <h3>修改建议</h3>
               {model.suggestions.length ? (
@@ -106,16 +132,6 @@ export function ReportPrintContent({ report, input, title }: {
                   {model.suggestions.map((anchor) => (
                     <li className="report-print__suggestion" key={anchor.id}>
                       <h4>{multipleResponses ? `应答 ${response.responseIndex + 1} · ` : ''}学生稿第 {anchor.suggestion.paragraph} 段 · {anchor.suggestion.problem}</h4>
-                      {paper1 ? (
-                        anchor.suggestion.sourceEvidence ? (
-                          <p className="report-print__evidence">被分析原文引证 · 第 {anchor.suggestion.sourceEvidence.paragraph} 段：“{anchor.suggestion.sourceEvidence.excerpt}”</p>
-                        ) : <p className="report-print__evidence">被分析原文引证：旧报告未保存原文引证。</p>
-                      ) : null}
-                      {anchor.suggestion.essayEvidence ? (
-                        <p className="report-print__evidence">学生稿引证 · 第 {anchor.suggestion.essayEvidence.paragraph} 段：“{anchor.suggestion.essayEvidence.excerpt}”</p>
-                      ) : model.paragraphs[anchor.suggestion.paragraph - 1] ? (
-                        <p>对应学生稿：{model.paragraphs[anchor.suggestion.paragraph - 1].text}</p>
-                      ) : <p>对应段落学生稿暂不可用。</p>}
                       <p>具体改法：{anchor.suggestion.action}</p>
                     </li>
                   ))}

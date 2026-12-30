@@ -17,14 +17,18 @@ import { StatusMessage } from '@/components/ui/status-message';
 import { InlineTextUpload } from '@/components/inline-text-upload';
 import { MaterialUploadField } from '@/components/material-upload-field';
 import { SubmissionProgress } from '@/components/submission-progress';
+import { appendContentUpload, appendMaterials, appendSourceUpload, contentFilesOf } from '@/lib/grading/source-pages';
+import { joinRecognizedTexts } from '@/lib/batch-upload';
 
 type Paper1Response = {
   sourceText: string;
   guidingQuestion: string;
   content: string;
   sourceFile?: MaterialRef;
+  sourceFiles?: MaterialRef[];
   guidingFile?: MaterialRef;
   contentFile?: MaterialRef;
+  contentFiles?: MaterialRef[];
 };
 const emptyResponse = (): Paper1Response => ({ sourceText: '', guidingQuestion: '', content: '' });
 
@@ -54,7 +58,7 @@ export function EssayComposer({
   const [questionFile, setQuestionFile] = useState<MaterialRef | undefined>(paper2?.questionFile);
   const [works, setWorks] = useState<[string, string]>(paper2?.works ?? ['', '']);
   const [content, setContent] = useState(paper2?.content ?? '');
-  const [contentFile, setContentFile] = useState<MaterialRef | undefined>(paper2?.contentFile);
+  const [contentFiles, setContentFiles] = useState<MaterialRef[]>(() => contentFilesOf(paper2));
   const [essayId, setEssayId] = useState(initialEssayId ?? initialInput?.essayId);
   const [phase, setPhase] = useState<'idle' | 'reading' | 'grading'>('idle');
   const [error, setError] = useState('');
@@ -79,7 +83,7 @@ export function EssayComposer({
       setQuestionFile(draft.questionFile);
       setWorks(draft.works);
       setContent(draft.content);
-      setContentFile(draft.contentFile);
+      setContentFiles(contentFilesOf(draft));
     }
   }, [currentUserId, initialEssayId, initialInput]);
 
@@ -107,10 +111,10 @@ export function EssayComposer({
     setResponses((current) => current.map((response, responseIndex) => responseIndex === index ? { ...response, [field]: value } : response));
   }
 
-  function updateResponseFile(index: number, file: MaterialRef | undefined) {
+  function clearResponseContentFiles(index: number) {
     clearStaleDraftSuccess();
     setResponses((current) => current.map((response, responseIndex) => (
-      responseIndex === index ? { ...response, contentFile: file } : response
+      responseIndex === index ? { ...response, contentFile: undefined, contentFiles: undefined } : response
     )));
   }
 
@@ -119,7 +123,7 @@ export function EssayComposer({
     clearStaleDraftSuccess();
     setResponses((current) => current.map((response, responseIndex) => {
       if (responseIndex !== index) return response;
-      const next: Paper1Response = { ...response, sourceText: result.text, sourceFile: result.material };
+      const next: Paper1Response = appendSourceUpload(response, result);
       if (result.guidingQuestionStatus === 'extracted' && result.guidingQuestion) {
         next.guidingQuestion = result.guidingQuestion;
       }
@@ -153,7 +157,7 @@ export function EssayComposer({
     if (locked) return;
     clearStaleDraftSuccess();
     setResponses((current) => current.map((response, responseIndex) => (
-      responseIndex === index ? { ...response, sourceFile: undefined } : response
+      responseIndex === index ? { ...response, sourceFile: undefined, sourceFiles: undefined } : response
     )));
   }
 
@@ -180,7 +184,11 @@ export function EssayComposer({
         guidingFile: response.guidingFile,
         contentFile: response.contentFile,
       })), essayId }
-      : { course: 'language_literature', level, assessmentType, question, works, content, essayId, questionFile, contentFile };
+      : {
+        course: 'language_literature', level, assessmentType, question, works, content, essayId, questionFile,
+        contentFile: contentFiles[0],
+        ...(contentFiles.length ? { contentFiles } : {}),
+      };
   }
 
   async function saveDraft() {
@@ -301,11 +309,8 @@ export function EssayComposer({
                 label="上传被分析原文文档"
                 triggerLabel="上传原文"
                 material={response.sourceFile}
+                materials={response.sourceFiles}
                 disabled={locked}
-                confirmBeforeUpload={() => shouldAcceptUploadedText(
-                  `${response.sourceText.trim()}${response.guidingQuestion.trim()}`,
-                  () => window.confirm('上传后将替换当前的被分析原文，并可能更新已填写的引导题。是否继续？'),
-                )}
                 onExtracted={(result) => applySourceMaterial(index, result)}
                 onRemove={() => removeSourceMaterial(index)}
               >
@@ -355,12 +360,16 @@ export function EssayComposer({
                 id={`upload-${index}`}
                 label="上传作文文件"
                 triggerLabel="上传作文"
+                materials={response.contentFiles}
+                textLength={response.content.length}
                 disabled={locked}
-                onRemove={() => updateResponseFile(index, undefined)}
-                onText={(text, material) => {
-                  if (locked || !shouldAcceptUploadedText(response.content, () => window.confirm('上传解析结果将替换当前作文正文，是否继续？'))) return false;
-                  updateResponse(index, 'content', text);
-                  updateResponseFile(index, material);
+                onRemove={() => clearResponseContentFiles(index)}
+                onText={(text, _material, uploadedMaterials = []) => {
+                  if (locked) return false;
+                  clearStaleDraftSuccess();
+                  setResponses((current) => current.map((item, responseIndex) => (
+                    responseIndex === index ? appendContentUpload(item, text, uploadedMaterials) : item
+                  )));
                   return true;
                 }}
               >
@@ -425,13 +434,15 @@ export function EssayComposer({
                 id="paper2-upload"
                 label="上传作文文件"
                 triggerLabel="上传作文"
+                materials={contentFiles}
+                textLength={content.length}
                 disabled={locked}
-                onRemove={() => { clearStaleDraftSuccess(); setContentFile(undefined); }}
-                onText={(text, material) => {
-                  if (locked || !shouldAcceptUploadedText(content, () => window.confirm('上传解析结果将替换当前作文正文，是否继续？'))) return false;
+                onRemove={() => { clearStaleDraftSuccess(); setContentFiles([]); }}
+                onText={(text, _material, uploadedMaterials = []) => {
+                  if (locked) return false;
                   clearStaleDraftSuccess();
-                  setContent(text);
-                  setContentFile(material);
+                  setContent((current) => text.trim() ? joinRecognizedTexts([current, text]) : current);
+                  setContentFiles((current) => appendMaterials(current, uploadedMaterials));
                   return true;
                 }}
               >

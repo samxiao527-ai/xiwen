@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const workspaceCss = readFileSync(path.join(process.cwd(), 'src/app/report-workspace.css'), 'utf8');
+const workspaceSource = readFileSync(path.join(process.cwd(), 'src/components/report-workspace/report-workspace.tsx'), 'utf8');
 const shellCss = readFileSync(path.join(process.cwd(), 'src/app/product-shell.css'), 'utf8');
 const portfolioCss = readFileSync(path.join(process.cwd(), 'src/app/portfolio.css'), 'utf8');
 const composer = readFileSync(path.join(process.cwd(), 'src/components/essay-composer.tsx'), 'utf8');
@@ -55,18 +56,21 @@ describe('产品界面细节与阅读优先级', () => {
     expect(portfolioCss).toMatch(/\.portfolio-item__actions \.button\s*\{[^}]*background:\s*transparent/);
   });
 
-  it('桌面报告隐藏空工具栏，避免正文前出现多余空白', () => {
-    expect(workspaceCss).toMatch(/@media \(min-width: 1181px\)\s*\{[^}]*\.report-workspace__toolbar:has\(> span:empty\):not\(:has\(\.report-workspace__return\)\)\s*\{[^}]*display:\s*none/);
-    expect(workspaceCss).toMatch(/@media \(min-width: 821px\)\s*\{[^}]*\.report-workspace\[data-assessment="paper2"\] \.report-workspace__toolbar:has\(> span:empty\):not\(:has\(\.report-workspace__return\)\)\s*\{[^}]*display:\s*none/);
+  it('报告只在多应答时渲染应答切换工具栏，不再保留空工具栏占位', () => {
+    expect(workspaceSource).toContain('const hasResponseSwitch = isPaper1 && report.level === \'HL\' && report.responses.length > 1;');
+    expect(workspaceSource).toContain('{hasResponseSwitch ? (');
+    expect(workspaceSource).not.toContain('<span />');
+    expect(workspaceCss).not.toContain(':has(> span:empty)');
   });
 
-  it('小屏报告操作区保持紧凑单行，减少对反馈的遮挡', () => {
+  it('小屏报告操作区保持紧凑单行，详报下一步纵向排布', () => {
     const mobile = workspaceCss.match(/@media \(max-width: 600px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(mobile).toMatch(/\.report-workspace \.report-workspace__actions\s*\{[^}]*flex-direction:\s*row/);
-    expect(mobile).toMatch(/\.report-workspace__next\s*\{[^}]*flex-direction:\s*row/);
-    expect(mobile).toMatch(/\.report-workspace__next \.button\s*\{[^}]*inline-size:\s*auto/);
+    expect(mobile).toMatch(/\.report-workspace__next-step \.button\s*\{[^}]*inline-size:\s*100%/);
     expect(mobile).toMatch(/\.report-workspace__header h1\s*\{[^}]*text-wrap:\s*pretty/);
     expect(mobile).toMatch(/\.report-workspace__header h1\s*\{[^}]*word-break:\s*keep-all/);
     expect(mobile).toMatch(/\.report-workspace__header h1\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    const tablet = workspaceCss.match(/@media \(max-width: 760px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(tablet).toMatch(/\.report-workspace__next-step\s*\{[^}]*flex-direction:\s*column/);
   });
 });

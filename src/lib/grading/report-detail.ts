@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { RevisionHistoryItem } from '@/components/revision-history';
 // 历史详情只保留本人所有权与内容完整性校验，不依赖当前生成权限。
-import { gradingInputSchema, type GradingInput, type GradingReport } from './schema';
+import { annotationSchema, gradingInputSchema, type GradingInput, type GradingReport } from './schema';
 
 export interface ReportComparison {
   previousReportId: string;
@@ -83,10 +83,12 @@ export const storedReportSchema = z.object({
       maxScore: z.number().int().positive(),
       reason: z.string().trim().min(1),
       strengths: z.array(z.string()),
+      improvement: z.string().trim().min(1).optional(),
       citations: z.array(storedCitationSchema),
       sourceEvidence: storedEvidenceSchema.optional(),
       essayEvidence: storedEvidenceSchema,
     })).length(4),
+    annotations: z.array(annotationSchema).optional(),
   })).min(1),
   suggestions: z.array(z.object({
     responseIndex: z.number().int().nonnegative(),
@@ -96,6 +98,7 @@ export const storedReportSchema = z.object({
     sourceEvidence: storedEvidenceSchema.optional(),
     essayEvidence: storedEvidenceSchema.optional(),
   })),
+  overallEvaluation: z.string().trim().min(1).optional(),
   nextTime: z.string().trim().min(1),
 });
 

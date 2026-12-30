@@ -3,9 +3,6 @@
   body { background: white; color: black; font-size: 11pt; }
   .shell { inline-size: 100%; padding: 0; }
   .report-hero, .coach-note, .criterion, .suggestions { break-inside: avoid; box-shadow: none; }
-  /* 导出报告必须保留官方出处：打印时把出处按钮呈现为纯文本。 */
-  .citation-links { display: block; margin-block-start: 0.5rem; }
-  .citation-links button { border: 0; padding: 0; background: none; color: black; text-decoration: none; font-size: 9pt; display: block; }
   .report-shell { max-inline-size: none; }
   a { text-decoration: none; }
 
@@ -23,13 +20,19 @@
   .report-print__context { margin-block-end: 16pt; }
   .report-print__context p { white-space: pre-wrap; }
   .report-print__source-paragraph, .report-print__paragraph { margin: 0 0 12pt; text-indent: 2em; line-height: 1.85; break-inside: avoid; }
-  .report-print__evidence { margin-block: 8pt; padding-inline-start: 9pt; border-inline-start: 1px solid #777; }
+  .report-print__source-files, .report-print__essay-files { margin: 0 0 10pt; font-size: 10pt; }
   .report-print__overall { margin-block-end: 20pt; }
+  .report-print__overall-evaluation { margin-block-start: 8pt; line-height: 1.8; }
   .report-print__coach, .report-print__criterion, .report-print__suggestion { break-inside: avoid; box-shadow: none; }
   .report-print__coach { margin-block: 14pt; padding: 12pt; border: 1px solid #bbb; }
   .report-print__criterion { margin-block-end: 14pt; padding: 12pt; border: 1px solid #bbb; }
   .report-print__suggestions { margin-block-start: 18pt; }
   .report-print__suggestions ol { padding-inline-start: 18pt; }
+  .report-print__annotations { margin-block-start: 18pt; }
+  .report-print__annotations ol { padding-inline-start: 18pt; }
+  .report-print__annotation { margin-block-end: 12pt; padding: 10pt 12pt; border: 1px solid #bbb; break-inside: avoid; }
+  .report-print__annotation h4 { margin: 0 0 6pt; font-size: 11pt; }
+  .report-print__annotation-quote { font-style: normal; }
   .report-print__suggestion { margin-block-end: 14pt; padding: 12pt; border: 1px solid #bbb; }
   .report-print__suggestion h4 { margin: 0 0 8pt; font-size: 11pt; }
 }

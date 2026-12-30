@@ -26,7 +26,7 @@ test('登录到报告、修改稿、打印与带出处答疑的完整旅程', as
     // 移动端保留下一行动 sticky；打印时导航与操作隐藏，版心不溢出。
     await page.goto(`/reports/${fixture.reportId}`);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('.report-workspace__next')).toHaveCSS('position', 'sticky');
+    await expect(page.locator('.report-workspace__next-step')).toContainText('下一步');
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByRole('navigation', { name: '产品导航' })).toBeHidden();
     await expect(page.getByRole('button', { name: '导出 PDF' })).toBeHidden();

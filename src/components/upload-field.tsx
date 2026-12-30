@@ -5,6 +5,7 @@ import { Upload } from 'lucide-react';
 import { uploadText, type UploadPhase } from '@/lib/upload-text';
 import { UPLOAD_ACCEPT } from '@/lib/upload-rules';
 import { toUserErrorMessage } from '@/lib/ui-errors';
+import { UploadProgressBar } from '@/components/upload-progress';
 
 type UploadTextHandler = (text: string) => boolean | void;
 
@@ -80,11 +81,7 @@ export function UploadField({
     setMessage('已取消上传。');
   }
 
-  const readingLabel = phase === 'processing'
-    ? '正在提取文字…'
-    : phase === 'uploading' && progress !== undefined
-      ? `正在上传 ${progress}%`
-      : '正在准备文件…';
+  const readingLabel = '上传中';
 
   return (
     <div className="upload-field">
@@ -113,7 +110,7 @@ export function UploadField({
           onClick={() => inputRef.current?.click()}
         >
           <Upload size={16} aria-hidden="true" />
-          {status === 'reading' ? '正在读取' : '选择文件'}
+          {status === 'reading' ? '上传中' : '选择文件'}
         </button>
         <span className="upload-field__filename">{filename || '未选择文件'}</span>
       </div>
@@ -121,7 +118,7 @@ export function UploadField({
       {status === 'reading' ? (
         <div>
           <p role="status">{readingLabel}</p>
-          <progress className="upload-progress" max={100} value={phase === 'uploading' ? progress : undefined} aria-label={`上传 ${filename}`} />
+          <UploadProgressBar value={phase === 'uploading' ? progress : undefined} label={`上传 ${filename}`} />
           <button type="button" className="chip-button" onClick={cancel}>取消上传</button>
         </div>
       ) : null}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGradingReport, type GradingDependencies } from '@/lib/grading/service';
+import { buildGradingReport, collectGradingImages, type GradingDependencies } from '@/lib/grading/service';
 import { verifyEssayEvidence } from '@/lib/grading/evidence';
 import { getLockedRubricChunks } from '@/lib/knowledge/rubrics';
 import type { KnowledgeChunk } from '@/lib/knowledge/types';
@@ -268,5 +268,100 @@ describe('只有原文图片直接进入批改模型', () => {
       generate: async () => { generated = true; return aiReport; },
     })).rejects.toThrow('无法读取上传的图片原件');
     expect(generated).toBe(false);
+  });
+
+  it('新格式候选会保留总评、逐项提升方向与逐句批注，并把批注段号纠正到命中段落', async () => {
+    const rich = structuredClone(aiReport) as typeof aiReport & {
+      overallEvaluation?: string;
+      responses: Array<typeof aiReport.responses[number] & {
+        annotations?: Array<{ paragraph: number; excerpt: string; kind: 'strength' | 'issue'; criterion?: string; title: string; comment: string; action?: string }>;
+      } & { criteria: Array<(typeof aiReport.responses[number]['criteria'][number]) & { improvement?: string }> }>;
+    };
+    rich.overallEvaluation = '整篇总评：论证有意识，但需要把手法与效果连成完整推理链。';
+    rich.responses[0].criteria.forEach((criterion, index) => {
+      criterion.improvement = `标准 ${criterion.criterion} 的提升方向 ${index + 1}。`;
+    });
+    rich.responses[0].annotations = [
+      {
+        paragraph: 1, excerpt: '分析正文', kind: 'strength', criterion: 'A',
+        title: '论点的方向清楚', comment: '开篇能看出论述的中心。', action: '保持开门见山。',
+      },
+      {
+        paragraph: 9, excerpt: '分析正文', kind: 'issue', criterion: 'B',
+        title: '只下判断，没有解释', comment: '这里只给结论，没有说明为什么。', action: '补一句由文本细节到读者感受的推理。',
+      },
+    ];
+    let capturedPrompt = '';
+    const report = await buildGradingReport(input, {
+      ...dependencies,
+      generate: async (prompt) => { capturedPrompt = prompt; return rich; },
+    });
+    expect(capturedPrompt).toContain('annotations（6–12 条）');
+    expect(capturedPrompt).toContain('至少 2 条 kind 为 strength');
+    expect(capturedPrompt).toContain('improvement');
+    expect(capturedPrompt).toContain('overallEvaluation（150–400 字）');
+    expect(capturedPrompt).toContain('最多 5 条 suggestions');
+    expect(report.overallEvaluation).toContain('整篇总评');
+    expect(report.responses[0].criteria[0].improvement).toBe('标准 A 的提升方向 1。');
+    expect(report.responses[0].annotations).toHaveLength(2);
+    expect(report.responses[0].annotations![1].paragraph).toBe(1);
+  });
+
+  it('逐句批注原句没有逐字命中作文时带校验反馈重试，纠正后成功', async () => {
+    const invalid = structuredClone(aiReport) as typeof aiReport & {
+      responses: Array<typeof aiReport.responses[number] & {
+        annotations?: Array<{ paragraph: number; excerpt: string; kind: 'strength' | 'issue'; criterion?: string; title: string; comment: string; action?: string }>;
+      }>;
+    };
+    const annotation = {
+      paragraph: 1, excerpt: '分析正文', kind: 'issue' as const, criterion: 'B',
+      title: '需要补足推理', comment: '只给结论，没有解释。', action: '补一句手法如何影响读者。',
+    };
+    invalid.responses[0].annotations = [{ ...annotation, excerpt: '作文里不存在的批注原句' }];
+    const valid = structuredClone(invalid);
+    valid.responses[0].annotations = [annotation];
+    const prompts: string[] = [];
+    let call = 0;
+    const report = await buildGradingReport(input, {
+      ...dependencies,
+      generate: async (prompt) => {
+        prompts.push(prompt);
+        call += 1;
+        return call === 1 ? invalid : valid;
+      },
+    });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain('逐句批注证据核验失败');
+    expect(prompts[1]).toContain('annotations[].excerpt');
+    expect(report.responses[0].annotations![0].excerpt).toBe('分析正文');
+  });
+
+  it('逐张追加的多页原文图片全部送交视觉模型，并按上传顺序标注页码', async () => {
+    const secondImage = { ...sourceImage, id: '44444444-4444-4444-8444-444444444444', name: '原文2.png' };
+    const multiInput = {
+      ...imageInput,
+      responses: [{ ...imageInput.responses[0], sourceFiles: [sourceImage, secondImage] }],
+    };
+    const refs = collectGradingImages(multiInput);
+    expect(refs.map((item) => ({ name: item.material.name, page: item.sourcePage, total: item.sourcePageCount }))).toEqual([
+      { name: '原文.png', page: 1, total: 2 },
+      { name: '原文2.png', page: 2, total: 2 },
+    ]);
+
+    let capturedPrompt = '';
+    let capturedImages: Array<{ material: { name: string }; sourcePage?: number; sourcePageCount?: number }> = [];
+    await buildGradingReport(multiInput, {
+      retrieve: async () => ({ knowledge: [], samples: [] }),
+      loadImage: async (_userId, material) => ({ bytes: Uint8Array.from([material.name.length]), mimeType: 'image/png' }),
+      generate: async (prompt, options = {}) => {
+        capturedPrompt = prompt;
+        capturedImages = (options.images ?? []) as typeof capturedImages;
+        return aiReport;
+      },
+    });
+    expect(capturedImages.map((item) => item.material.name)).toEqual(['原文.png', '原文2.png']);
+    expect(capturedImages.map((item) => [item.sourcePage, item.sourcePageCount])).toEqual([[1, 2], [2, 2]]);
+    expect(capturedPrompt).toContain('应答 1 被分析原文图片（第 1/2 页）');
+    expect(capturedPrompt).toContain('应答 1 被分析原文图片（第 2/2 页）');
   });
 });

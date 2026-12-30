@@ -18,25 +18,38 @@ function withoutSourceEvidence(): GradingReport {
   return legacy;
 }
 
-describe('双文本打印内容', () => {
-  it('样例打印包含独立原文与学生稿，以及每条标准和建议的双引证', () => {
+describe('详细报告打印内容', () => {
+  it('打印保留原文与学生稿，反馈直接给评分依据、改法与官方出处，不再输出原文引证', () => {
     const html = renderPrint(sampleReport, sampleGradingInput);
     expect(html.split('class="report-print__source"')).toHaveLength(2);
     expect(html).toContain('class="report-print__source-paragraph"');
     expect(html).toContain('>学生稿</h2>');
     expect(html).not.toContain('report-workspace__locate');
+    expect(html).not.toContain('report-print__evidence');
+    expect(html).not.toContain('被分析原文引证');
+    expect(html).not.toContain('学生稿引证');
+    expect(html).not.toContain('定位原文');
+    expect(html).not.toContain('定位学生稿');
+    expect(html).toContain('report-print__overall-evaluation');
+    expect(html).toContain(sampleReport.overallEvaluation!);
+    expect(html).toContain('提升方向：');
+    expect((html.match(/class="report-print__annotation"/g) ?? []).length).toBe(8);
+    expect(html).toContain('属于“贴标签”式分析');
 
     for (const criterion of sampleReport.responses[0].criteria) {
-      expect(html).toContain(`被分析原文引证 · 第 ${criterion.sourceEvidence!.paragraph} 段：“${criterion.sourceEvidence!.excerpt}”`);
-      expect(html).toContain(`学生稿引证 · 第 ${criterion.essayEvidence.paragraph} 段：“${criterion.essayEvidence.excerpt}”`);
+      expect(html).toContain(criterion.reason);
     }
+    expect(html).toContain('亮点：准确把握叙述者情感变化；能联系标题与结尾呼应');
+    expect(html).not.toContain('出处');
+    expect(html).not.toContain('官方评分标准');
+    expect(html).not.toContain('citation-links');
     for (const suggestion of sampleReport.suggestions) {
-      expect(html).toContain(`被分析原文引证 · 第 ${suggestion.sourceEvidence!.paragraph} 段：“${suggestion.sourceEvidence!.excerpt}”`);
-      expect(html).toContain(`学生稿引证 · 第 ${suggestion.essayEvidence!.paragraph} 段：“${suggestion.essayEvidence!.excerpt}”`);
+      expect(html).toContain(suggestion.problem);
+      expect(html).toContain(`具体改法：${suggestion.action}`);
     }
   });
 
-  it('HL 打印完整输出两篇原文与各自引证，不依赖当前屏幕应答', () => {
+  it('HL 打印完整输出两篇原文与各自反馈，不依赖当前屏幕应答', () => {
     if (sampleGradingInput.assessmentType !== 'paper1') throw new Error('样例类型错误');
     const input = structuredClone(sampleGradingInput);
     input.level = 'HL';
@@ -65,15 +78,17 @@ describe('双文本打印内容', () => {
     expect(html.split('class="report-print__source"')).toHaveLength(3);
     expect(html).toContain(input.responses[0].sourceText);
     expect(html).toContain(input.responses[1].sourceText);
-    expect(html).toContain('被分析原文引证 · 第 1 段：“潮声穿过空屋”');
-    expect(html).toContain('被分析原文引证 · 第 1 段：“叙述者终于停下”');
+    expect(html).toContain('第二篇独有原文：潮声穿过空屋，叙述者终于停下。');
+    expect(html).not.toContain('被分析原文引证');
+    expect(html).not.toContain('第 1 段：“叙述者终于停下”');
     expect(html.split('class="report-print__response"')).toHaveLength(3);
   });
 
-  it('旧报告打印真实标注缺失原文引证，缺 gradingInput 时仍保留全部反馈', () => {
+  it('旧报告缺少原文引证字段时不打印降级提示，缺 gradingInput 时仍保留全部反馈', () => {
     const legacy = withoutSourceEvidence();
     const legacyHtml = renderPrint(legacy, sampleGradingInput);
-    expect(legacyHtml).toContain('旧报告未保存原文引证');
+    expect(legacyHtml).not.toContain('旧报告未保存原文引证');
+    expect(legacyHtml).not.toContain('report-print__evidence');
     expect(legacyHtml).toContain(legacy.responses[0].criteria[0].reason);
     expect(legacyHtml).toContain(legacy.suggestions[0].action);
     expect(legacyHtml).not.toContain('undefined');
@@ -81,8 +96,8 @@ describe('双文本打印内容', () => {
     const noInput = renderPrint(sampleReport, null);
     expect(noInput).toContain('被分析原文暂不可用');
     expect(noInput).toContain('学生稿暂不可用');
-    expect(noInput).toContain(sampleReport.responses[0].criteria[0].sourceEvidence!.excerpt);
     expect(noInput).toContain(sampleReport.suggestions[0].action);
+    expect(noInput).not.toContain('被分析原文引证');
   });
 
   it('Paper 2 打印不虚构被分析原文区', () => {

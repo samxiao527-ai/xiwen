@@ -12,9 +12,6 @@ export function UserMenu({ email, signOutAction = '/auth/signout' }: { email: st
   const [deleteEmail, setDeleteEmail] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteStatus, setDeleteStatus] = useState('');
-  const [dataPlanOptedIn, setDataPlanOptedIn] = useState<boolean | null>(null);
-  const [dataPlanBusy, setDataPlanBusy] = useState(false);
-  const [dataPlanError, setDataPlanError] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -36,52 +33,8 @@ export function UserMenu({ email, signOutAction = '/auth/signout' }: { email: st
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    fetch('/api/account/data-improvement', { cache: 'no-store' })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({})) as { optedIn?: boolean; error?: string };
-        if (!response.ok) throw new Error(data.error ?? '暂时无法读取数据改进计划状态，请稍后重试。');
-        if (!cancelled) setDataPlanOptedIn(data.optedIn === true);
-      })
-      .catch((cause) => {
-        if (cancelled) return;
-        setDataPlanOptedIn(null);
-        setDataPlanError(cause instanceof Error ? cause.message : '暂时无法读取数据改进计划状态，请稍后重试。');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
-
   function toggleMenu() {
-    if (!open) {
-      setDataPlanOptedIn(null);
-      setDataPlanError('');
-    }
     setOpen(!open);
-  }
-
-  async function toggleDataPlan() {
-    if (dataPlanBusy || dataPlanOptedIn === null) return;
-    const nextOptedIn = !dataPlanOptedIn;
-    setDataPlanBusy(true);
-    setDataPlanError('');
-    try {
-      const response = await fetch('/api/account/data-improvement', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ optedIn: nextOptedIn }),
-      });
-      const data = await response.json().catch(() => ({})) as { optedIn?: boolean; error?: string };
-      if (!response.ok) throw new Error(data.error ?? '暂时无法保存数据改进计划设置，请稍后重试。');
-      setDataPlanOptedIn(data.optedIn === true);
-    } catch (cause) {
-      setDataPlanError(cause instanceof Error ? cause.message : '暂时无法保存数据改进计划设置，请稍后重试。');
-    } finally {
-      setDataPlanBusy(false);
-    }
   }
 
   async function deleteMyAccount() {
@@ -128,24 +81,6 @@ export function UserMenu({ email, signOutAction = '/auth/signout' }: { email: st
           </div>
 
           <div className="user-menu-body">
-            <div className="user-menu-group user-menu-group--data">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={dataPlanOptedIn === true}
-                className="user-menu-item user-menu-data-plan"
-                disabled={dataPlanOptedIn === null || dataPlanBusy}
-                onClick={() => void toggleDataPlan()}
-              >
-                <span>数据改进计划</span>
-                <span className="user-menu-data-state">
-                  {dataPlanBusy ? '保存中…' : dataPlanOptedIn === null ? (dataPlanError ? '读取失败' : '读取中…') : dataPlanOptedIn ? '已开启' : '未开启'}
-                </span>
-                <span className="user-menu-switch" aria-hidden="true"><span className="user-menu-switch-knob" /></span>
-              </button>
-              {dataPlanError ? <p className="user-menu-status" role="alert">{dataPlanError}</p> : null}
-            </div>
-
             <div className="user-menu-group user-menu-group--danger">
               <button type="button" className="user-menu-item user-menu-danger" onClick={() => { setDeleteConfirm(true); setDeleteStatus(''); setDeleteEmail(''); }}>
                 <span>注销账号</span>

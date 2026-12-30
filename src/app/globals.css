@@ -454,7 +454,14 @@ body:has(.chat-shell) { overflow: hidden; }
 .attachment-chip .chip-status { color: var(--text-secondary); }
 .attachment-chip .chip-ok { color: var(--success); }
 .attachment-chip .chip-error { color: var(--danger); }
-.upload-progress { display: block; inline-size: min(220px, 100%); accent-color: var(--primary); }
+.upload-progress { position: relative; display: block; inline-size: min(220px, 100%); block-size: 4px; overflow: hidden; border-radius: 999px; background: #e8e8ed; }
+.upload-progress__fill { display: block; block-size: 100%; border-radius: inherit; background: #1d1d1f; transition: inline-size 220ms cubic-bezier(.4, 0, .2, 1); }
+.upload-progress.is-indeterminate .upload-progress__fill { inline-size: 38%; min-inline-size: 36px; animation: upload-progress-slide 1.15s cubic-bezier(.4, 0, .2, 1) infinite; }
+@keyframes upload-progress-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) {
+  .upload-progress__fill { transition: none; }
+  .upload-progress.is-indeterminate .upload-progress__fill { inline-size: 100%; animation: none; opacity: .45; }
+}
 .attachment-chip .chip-actions { display: flex; gap: 8px; }
 .chip-button { min-block-size: 32px; padding: 0 4px; border: 0; background: transparent; color: var(--primary); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .chip-button:disabled { color: var(--text-tertiary); text-decoration: none; }

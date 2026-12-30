@@ -9,26 +9,21 @@ import { MessageList, type ChatMessage } from '@/components/chat/message-list';
 import { LongitudinalReportView } from '@/components/longitudinal-report-view';
 import { MarketingHome } from '@/components/marketing/marketing-home';
 import { ParagraphFeedback } from '@/components/paragraph-feedback';
-import { FeedbackPanel } from '@/components/report-workspace/feedback-panel';
+import { ReportDetailSection } from '@/components/report-workspace/report-detail-section';
 import { ReportPrintContent } from '@/components/report-workspace/report-print-content';
-import { buildWorkspaceResponse, type FeedbackTab } from '@/lib/grading/report-workspace';
+import { buildWorkspaceResponse } from '@/lib/grading/report-workspace';
 import { sampleGradingInput, sampleReport } from '@/lib/sample-report';
 
 function render(element: Parameters<typeof createElement>[0], props: object = {}) {
   return renderToStaticMarkup(createElement(element, props));
 }
 
-function renderFeedback(activeTab: FeedbackTab) {
-  return render(FeedbackPanel, {
+function renderDetail() {
+  return render(ReportDetailSection, {
     report: sampleReport,
     model: buildWorkspaceResponse(sampleReport, sampleGradingInput, 0),
-    activeTab,
-    selectedAnchorId: null,
     revisionId: 'revision-id',
     sample: true,
-    onTabChange: () => undefined,
-    onAnchorActivate: () => undefined,
-    onCitation: () => undefined,
   });
 }
 
@@ -84,39 +79,32 @@ describe('连续阅读正文的局部加粗边界', () => {
     expect(scope).toContain('本次将逐篇阅读 3 篇作文');
   });
 
-  it('报告工作台取消句内标签粗体，保留分数和独立定位标签', () => {
-    const annotations = renderFeedback('annotations');
-    const suggestions = renderFeedback('suggestions');
-    const overview = renderFeedback('overview');
-
-    expect(annotations).not.toContain('<strong>亮点：</strong>');
-    expect(annotations).toContain('<strong>4 / 5</strong>');
-    expect(suggestions).not.toContain('<strong>对应学生稿：</strong>');
-    expect(suggestions).not.toContain('<strong>具体改法：</strong>');
-    expect(overview).not.toContain('<strong>下次注意：</strong>');
-    expect(overview).not.toContain('<strong>标准 A</strong>');
-    expect(overview).toContain('<strong>4 / 5</strong>');
-    // 总评已收敛为「总分／核心问题／下一步」，不再渲染「优先修改建议」的
-    // 「第 N 段」全量列表（完整建议只留在修改建议页签）。
-    expect(overview).not.toMatch(/<strong>第 \d+ 段<\/strong>/);
-    expect(overview).toContain('>下一步</h3>');
-    expect(overview).toContain('查看修改建议');
+  it('报告工作台取消句内标签粗体，保留分数与改法提示', () => {
+    const detail = renderDetail();
+    expect(detail).not.toContain('<strong>亮点：</strong>');
+    expect(detail).toContain('<strong>4 / 5</strong>');
+    expect(detail).not.toContain('<strong>对应学生稿：</strong>');
+    expect(detail).not.toContain('<strong>具体改法：</strong>');
+    expect(detail).not.toContain('<strong>下次注意：</strong>');
+    expect(detail).not.toContain('<strong>标准 A</strong>');
+    expect(detail).not.toMatch(/<strong>第 \d+ 段<\/strong>/);
+    expect(detail).toContain('提升方向');
+    expect(detail).toContain('具体改法：');
+    expect(detail).toContain('下一步');
   });
 
-  it('同一问题只在修改建议页签展开，总评不重复列出建议的 problem+action', () => {
-    const overview = renderFeedback('overview');
-    const suggestions = renderFeedback('suggestions');
+  it('详细报告常驻展开全部修改建议，问题与改法不因分页被隐藏', () => {
+    const detail = renderDetail();
     const [first] = sampleReport.suggestions;
 
-    // 总评只保留核心问题（教练先说问题，出现一次），不展开任何具体改法。
-    expect((overview.match(new RegExp(first.problem, 'g')) ?? []).length).toBe(1);
-    expect(overview).not.toContain(first.action);
-    expect(overview).not.toContain('优先修改建议');
-    expect(overview).toContain('查看修改建议');
-
-    // 完整 problem → 证据 → action 只在「修改建议」页签展开。
-    expect(suggestions).toContain(first.problem);
-    expect(suggestions).toContain(first.action);
+    expect(detail).toContain(first.problem);
+    expect(detail).toContain(first.action);
+    for (const suggestion of sampleReport.suggestions) {
+      expect(detail).toContain(suggestion.problem);
+      expect(detail).toContain(suggestion.action);
+    }
+    expect(detail).toContain(sampleReport.overallEvaluation!);
+    expect(detail).toContain(sampleReport.nextTime);
   });
 
   it('旧报告和打印正文同样避免句内粗体，打印总分保留', () => {

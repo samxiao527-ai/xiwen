@@ -67,4 +67,6 @@ export interface MaterialUploadResult {
   text: string;
   guidingQuestion: string | null;
   guidingQuestionStatus: GuidingQuestionStatus;
+  /** 一次上传多个文件时，按顺序保留全部新原件；单文件上传时可省略。 */
+  materials?: MaterialRef[];
 }
