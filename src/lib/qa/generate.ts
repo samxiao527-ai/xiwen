@@ -1,12 +1,11 @@
 import 'server-only';
 import { generateText, Output } from 'ai';
-import { createDeepSeek } from '@ai-sdk/deepseek';
 import { generateWithFallback, getQaModelId } from '@/lib/ai';
 import type { KnowledgeChunk } from '@/lib/knowledge/types';
+import { deepseekModelForUsage } from '@/lib/token-usage/model';
+import type { TokenUsageFeature } from '@/lib/token-usage/features';
 import { qaCandidateSchema, qaStructuredCandidateSchema, type QaKnowledgeSearch, type QaModelGeneration } from './schema';
 import { QA_REFLECTION_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from './prompt';
-
-const deepseek = createDeepSeek();
 
 export interface QaProviderUsage {
   providerCallId: string;
@@ -24,6 +23,8 @@ export interface QaGenerationContext {
   retrieved?: { knowledge: KnowledgeChunk[]; samples: KnowledgeChunk[] };
   /** 普通答疑/报告追问输出显式层级；报告反思保留两条 claims 的旧格式。 */
   responseFormat?: 'structured' | 'legacy';
+  /** Token 看板归属：普通答疑、报告内追问或报告反思。 */
+  feature?: TokenUsageFeature;
 }
 
 function presentChunks(chunks: KnowledgeChunk[]) {
@@ -53,14 +54,15 @@ export async function generateQaCandidate(
 ): Promise<QaModelGeneration> {
   const promptWithMaterials = `${prompt}${buildRetrievedSection(context.retrieved)}`;
   const legacy = context.responseFormat === 'legacy';
-  const generate = async (model: ReturnType<typeof deepseek>, fallback: boolean, remainingMs: number): Promise<QaModelGeneration> => {
+  const feature = context.feature ?? 'qa';
+  const generate = async (modelId: string, fallback: boolean, remainingMs: number): Promise<QaModelGeneration> => {
     const providerCallId = crypto.randomUUID();
     await context.onProviderCallStart?.({ providerCallId, kind: fallback ? 'retry' : 'model' });
     await context.onStage?.('generating', 'started');
     const callProvider = async () => {
       try {
         return await generateText({
-          model,
+          model: deepseekModelForUsage(modelId, feature),
           output: Output.object({ schema: legacy ? qaCandidateSchema : qaStructuredCandidateSchema }),
           system: legacy ? QA_REFLECTION_SYSTEM_PROMPT : QA_SYSTEM_PROMPT,
           prompt: promptWithMaterials,
@@ -90,7 +92,7 @@ export async function generateQaCandidate(
     };
   };
   return generateWithFallback({
-    primary: (remainingMs) => generate(deepseek(getQaModelId()), false, remainingMs),
+    primary: (remainingMs) => generate(getQaModelId(), false, remainingMs),
     timeoutMs: 35_000,
   });
 }

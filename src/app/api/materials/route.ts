@@ -4,6 +4,7 @@ import { extractGuidingQuestionFromText } from '@/lib/ai';
 import { isMaterialPurpose, resolveMaterialMimeType } from '@/lib/grading/materials';
 import { MaterialStorageError, saveMaterial } from '@/lib/material-store';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { withTokenUsageAccount } from '@/lib/token-usage/context';
 import { toUserErrorMessage } from '@/lib/ui-errors';
 import { extractUploadedText, validateUpload } from '@/lib/uploads';
 
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     // 学生作文、引导题、所答题目图片必须先 OCR 成文字；失败则不保存、明确报错。
     let text: string;
     try {
-      text = await extractUploadedText(extractionFile);
+      text = await withTokenUsageAccount(user.id, () => extractUploadedText(extractionFile));
     } catch (error) {
       throw new MaterialInputError(materialErrorMessage(error));
     }
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     }
 
     // 模型提取失败不阻断上传：原件与文字已保存，前端提示手动填写引导题。
-    const extraction = await extractGuidingQuestionFromText(text, purpose);
+    const extraction = await withTokenUsageAccount(user.id, () => extractGuidingQuestionFromText(text, purpose));
     return Response.json({
       material,
       text,

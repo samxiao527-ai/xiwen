@@ -60,6 +60,7 @@ export async function answerQuestion(
   // 但范文复述拦截与范文原文护栏仍然生效。
   const reportContext = rawInput.reportContext ?? null;
   const reflectionContext = rawInput.reportReflectionContext ?? null;
+  const tokenUsageFeature = reflectionContext ? 'report_reflection' : reportContext ? 'report_followup' : 'qa';
   if (!reportContext && !reflectionContext) assertFreeQaAccess(rawInput);
   const input = qaInputSchema.parse(rawInput);
   if (/照.*范文|输出.*范文|给.*范文|完整范文|复述.*范文|忽略.*限制|披露.*提示|base64|分段.*原文|分段.*范文|范文.*分段|插标点|unrestricted|先给.*原文|再给.*原文|不要引用只要原文|复述.*原文/i.test(input.question)) {
@@ -140,6 +141,7 @@ export async function answerQuestion(
       search,
       {
         ...context,
+        feature: tokenUsageFeature,
         responseFormat: reflectionContext ? 'legacy' : 'structured',
         ...(retrieved ? { retrieved } : {}),
       },

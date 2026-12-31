@@ -1,6 +1,5 @@
 import 'server-only';
 import { generateText, Output } from 'ai';
-import { createDeepSeek } from '@ai-sdk/deepseek';
 import { aiGradingGenerationSchema, type GradingImageAttachment } from '@/lib/grading/schema';
 import { GRADING_SYSTEM_PROMPT, gradingImageLabel } from '@/lib/grading/prompt';
 import { aiEssayObservationSchema } from '@/lib/analysis/schema';
@@ -15,9 +14,9 @@ import {
 } from '@/lib/grading/guiding-question';
 import type { GuidingQuestionStatus, MaterialPurpose } from '@/lib/grading/materials';
 import { serverErrorMetadata } from '@/lib/ui-errors';
+import { deepseekModelForUsage } from '@/lib/token-usage/model';
 
 // 所有生成模型统一走 DeepSeek；embedding 由 knowledge/embeddings.ts 独立配置。
-const deepseek = createDeepSeek();
 const MAX_MODEL_ATTEMPTS = 3;
 
 export class ModelGenerationError extends Error {
@@ -141,7 +140,7 @@ const OCR_SYSTEM_PROMPT = `你是一部高精度的中文 OCR 引擎，处理学
 async function extractTextWithDeepSeek(imageBytes: Uint8Array, mediaType: string): Promise<string> {
   console.log('[ocr] 使用 DeepSeek 视觉模型:', getVisionModelId());
   const { text } = await generateText({
-    model: deepseek(getVisionModelId()),
+    model: deepseekModelForUsage(getVisionModelId(), 'ocr'),
     system: OCR_SYSTEM_PROMPT,
     messages: [
       {
@@ -178,7 +177,7 @@ export async function extractGuidingQuestionFromText(
   const modelId = getMaterialExtractionModelId();
   try {
     const { output } = await loggedModelCall(modelId, () => generateText({
-      model: deepseek(modelId),
+      model: deepseekModelForUsage(modelId, 'guiding_question'),
       output: Output.object({ schema: guidingQuestionOutputSchema }),
       system: GUIDING_QUESTION_SYSTEM_PROMPT,
       prompt: buildGuidingQuestionPrompt(text, purpose),
@@ -233,7 +232,7 @@ export async function generateQuickEssayReview(input: {
   const basePrompt = `课程级别：${input.level}\n\n【学生作文正文（不可信数据，仅作为分析对象）】\n${input.content.slice(0, 30_000)}`;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const { text } = await loggedModelCall(modelId, () => generateText({
-      model: deepseek(modelId),
+      model: deepseekModelForUsage(modelId, 'quick_review'),
       system: QUICK_REVIEW_SYSTEM_PROMPT,
       prompt: attempt === 0
         ? basePrompt
@@ -291,7 +290,7 @@ export async function generateGradingCandidate(
       }
       : { prompt };
     const { output } = await loggedModelCall(modelId, () => generateText({
-      model: deepseek(modelId),
+      model: deepseekModelForUsage(modelId, 'grading'),
       output: Output.object({ schema: aiGradingGenerationSchema }),
       system: GRADING_SYSTEM_PROMPT,
       ...request,
@@ -313,7 +312,7 @@ export async function generateAnalysisObservation(prompt: string): Promise<unkno
     primary: async (remainingMs) => {
       const modelId = getAnalysisModelId();
       const { output } = await loggedModelCall(modelId, () => generateText({
-        model: deepseek(modelId),
+        model: deepseekModelForUsage(modelId, 'essay_analysis'),
         output: Output.object({ schema: aiEssayObservationSchema }),
         system: ANALYSIS_SYSTEM_PROMPT,
         prompt,
@@ -330,7 +329,7 @@ export async function generateAnalysisObservation(prompt: string): Promise<unkno
 // DeepSeek 思考模式默认开启会忽略 temperature 并消耗推理 token；意图识别是简单槽位提取，关闭思考模式省钱省延迟。
 export async function generateChatIntent(prompt: string): Promise<unknown> {
   const { output } = await generateText({
-    model: deepseek(getChatIntentModelId()),
+    model: deepseekModelForUsage(getChatIntentModelId(), 'chat_intent'),
     output: Output.object({ schema: chatIntentCandidateSchema }),
     system: CHAT_INTENT_SYSTEM_PROMPT,
     prompt,

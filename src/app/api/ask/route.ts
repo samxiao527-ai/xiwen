@@ -6,6 +6,7 @@ import { qaInputSchema, type QaResult } from '@/lib/qa/schema';
 import { answerQuestion, modelUsage } from '@/lib/qa/service';
 import { beginUsageCall, commitFreeQaUsage, recordUsageCost, releaseFreeQaReservation, reserveFreeQa, safelyReleaseFreeQaReservation } from '@/lib/usage/service';
 import { FreeQaDeniedError, type FreeQaReservation } from '@/lib/usage/types';
+import { withTokenUsageAccount } from '@/lib/token-usage/context';
 
 export const maxDuration = 60;
 
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
       return Response.json({ error: '相同请求正在处理中，请稍后重试。', code: 'reservation_in_progress' }, { status: 202, headers: { 'Retry-After': '5' } });
     }
     const current = reservation;
-    const result = await answerQuestion(input, undefined, {
+    const result = await withTokenUsageAccount(user.id, () => answerQuestion(input, undefined, {
       onProviderCallStart: async (call) => {
         await beginUsageCall({
           userId: user.id, reservationId: current.reservationId, attemptToken: current.attemptToken,
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
           reason: usage.reason,
         });
       },
-    });
+    }));
     if (result.kind === 'refusal') {
       await releaseFreeQaReservation(current.reservationId, current.attemptToken, 'answer_refused');
     } else {

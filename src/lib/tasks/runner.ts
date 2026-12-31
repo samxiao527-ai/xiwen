@@ -11,6 +11,7 @@ import {
 } from '@/lib/grading/persistence';
 import { planAnalysisUnits, runAnalysisUnit } from '@/lib/analysis/service';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { withTokenUsageAccount } from '@/lib/token-usage/context';
 import {
   isTerminalStatus,
   type Task,
@@ -164,7 +165,8 @@ export async function runNextTaskUnit(taskId: string, userId: string, deps: Task
       }, now());
     }
     const unitIndex = claimed.completedUnits;
-    const outcome = await handler.executeUnit(claimed, unitIndex);
+    // 后台评分/跨作文分析没有 HTTP 请求上下文，仍按任务所属账号归属每次 DeepSeek 调用。
+    const outcome = await withTokenUsageAccount(claimed.userId, () => handler.executeUnit(claimed, unitIndex));
     const completedUnits = unitIndex + 1;
     const status: TaskStatus = completedUnits >= totalUnits ? 'complete' : 'running';
     return await store.saveProgress(taskId, userId, {

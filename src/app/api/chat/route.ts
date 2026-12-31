@@ -22,6 +22,7 @@ import { FreeQaDeniedError, type FreeQaReservation } from '@/lib/usage/types';
 import { CHAT_NDJSON_MEDIA_TYPE, type ChatEventSink } from '@/lib/chat/events';
 import { createChatEventResponse } from '@/lib/chat/stream';
 import { attachReplyTrace, createReplyTraceRecorder } from '@/lib/chat/reply-trace';
+import { withTokenUsageAccount } from '@/lib/token-usage/context';
 
 export const maxDuration = 300;
 
@@ -186,7 +187,7 @@ async function executeChatRequest(request: Request, rawEmit: ChatEventSink): Pro
     const raw = await parseJsonBody(request);
     const body = chatRequestSchema.parse(raw);
     // 显式 Paper 1 反思子模式：在通用意图识别、记忆与免费配额之前分流。
-    if (body.reflection) return await executeReportReflection(admin, user.id, body, emit);
+    if (body.reflection) return await withTokenUsageAccount(user.id, () => executeReportReflection(admin, user.id, body, emit));
     let conversationId = body.conversationId;
     if (!conversationId && body.clientRequestId) {
       conversationId = (await findConversationIdByClientRequest(admin, user.id, body.clientRequestId)) ?? undefined;
@@ -222,13 +223,13 @@ async function executeChatRequest(request: Request, rawEmit: ChatEventSink): Pro
       candidate = { demands: [{ task: 'capability_intro', slots: {} }] };
     } else if (!hasPending || !confirmationIntent(body.content)) {
       try {
-        candidate = await generateChatIntent(buildChatIntentPrompt({
+        candidate = await withTokenUsageAccount(user.id, () => generateChatIntent(buildChatIntentPrompt({
           message: body.content,
           attachments,
           memories: memories.memories,
           recentMessages,
           currentObject: conversation.context.currentObject,
-        }));
+        })));
       } catch (error) {
         console.warn('[chat] 意图识别失败，降级为通用答疑', serverErrorMetadata(error));
         candidate = { demands: [{ task: 'qa', slots: { questionText: body.content } }] };
@@ -237,7 +238,7 @@ async function executeChatRequest(request: Request, rawEmit: ChatEventSink): Pro
     await emit({ type: 'status', stage: 'understanding', state: 'completed' });
     candidate = carryGradingSlotsFromHistory(candidate, await loadRecentMessages(admin, conversation.id, 30));
 
-    const decision = await coordinateChat({
+    const decision = await withTokenUsageAccount(user.id, () => coordinateChat({
       userId: user.id,
       message: body.content,
       candidate,
@@ -325,7 +326,7 @@ async function executeChatRequest(request: Request, rawEmit: ChatEventSink): Pro
         reservation = null;
         return result;
       },
-    });
+    }));
 
     const tracedDecision = attachReplyTrace(decision, trace.snapshot());
     const saved = await saveChatTurn(admin, {

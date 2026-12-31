@@ -229,6 +229,7 @@ async function deleteAllUserContent(admin: Admin, userId: string): Promise<Recor
   await remove('materials', 'essay_materials');
   await remove('tasks', 'tasks');
   await remove('usageEvents', 'usage_events');
+  await remove('tokenUsageEvents', 'llm_token_usage_events');
   await remove('usageReservations', 'usage_reservations');
   await remove('usageCounters', 'usage_counters');
   const { count: rateCount, error: rateError } = await admin.from('api_rate_limits')
